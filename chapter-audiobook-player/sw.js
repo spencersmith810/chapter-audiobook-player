@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'chapter-shell-';
-const CACHE_NAME = CACHE_PREFIX + 'v10';
+const CACHE_NAME = CACHE_PREFIX + 'v11';
 const scope = new URL(self.registration.scope);
 const indexUrl = new URL('index.html', scope);
 const shellUrls = [

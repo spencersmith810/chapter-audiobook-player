@@ -9,7 +9,15 @@ Chapter is a personal library for physical books, ebooks, and audiobooks. The [a
 3. Choose a book type and reading status, then select **Add to library**. Audiobooks appear on the Audiobooks shelf as well as their reading-status shelf. Attach audio while adding an audiobook or open its spine later to attach a file.
 4. Open a book from a reading-status shelf to edit or delete it. For an existing audiobook without a reading status, open it and choose **Settings → Edit library entry**.
 
-Chapter saves your personal library in the browser on the device and site where you added it. Search requires a connection. You can revisit your shelves and add books manually with the app installed for offline use. Book lookups and cover art are supplied by [Open Library](https://openlibrary.org/).
+On the static site, Chapter saves your personal library in the browser on the device and site where you added it. You can reopen the installed static app and add books manually offline. Book lookups and cover art are supplied by [Open Library](https://openlibrary.org/).
+
+## Use a private Chapter account
+
+Open the private Cloudflare address and sign in with your invited email. Your books and reading statuses are saved to your account and are available when you sign in on another device. The private library requires a connection. Audio you attach, listening positions, and bookmarks are stored in the browser under your account on that device.
+
+- **Import JSON** accepts a Chapter JSON file with a top-level `books` list. Each book needs a `title` and can include `author`, `readingStatus`, `format`, and a Goodreads book ID. Chapter also accepts its own exported format. Format can be left blank in an import when it is unknown. Existing matching books keep their details.
+- **Import device books** copies the earlier device-local library on the same site into the account you are signed into. Use this on the browser where you originally added the books. Chapter also copies available audio and progress for entries with matching IDs. The earlier device library stays available as a backup.
+- **Export library** downloads book data as JSON. To move from the static site, export there and then choose **Import JSON** in the signed-in app. JSON includes book details and chapter guides. Keep original audio files separately.
 
 ## Listen to an audiobook
 
@@ -61,3 +69,11 @@ When adding a hosted book, put its cover in `covers/` and add its title, author,
 ```
 
 [Cloudflare Access setup](https://developers.cloudflare.com/workers/configuration/cloudflare-access/) · [R2 pricing](https://developers.cloudflare.com/r2/pricing/)
+
+## Set up account storage for the private Worker
+
+Create a dedicated Cloudflare D1 database for Chapter. From `cloudflare/`, apply the tracked migration using `npx cf d1 migrations apply <database-id> --dir ./migrations`. Set `CHAPTER_D1_ID` to that database ID in the deployment environment. Keep the existing R2 and Cloudflare Access settings. The frontend shows a reconnect message if the account database is unavailable.
+
+Set `CHAPTER_AUDIO_EMAILS` to the comma-separated emails already authorized for the private audio catalog before deploying with D1. The existing Cloudflare Access email allow policy controls who can sign in. The separate audio list controls who can access existing R2 streams. Then verify one account can import and edit books, a second account only sees its own books, and an account outside the audio list cannot open hosted streams.
+
+For recovery, keep regular D1 exports and offer library JSON downloads to readers who want a portable copy. [D1 recovery and backups](https://developers.cloudflare.com/d1/reference/time-travel/)

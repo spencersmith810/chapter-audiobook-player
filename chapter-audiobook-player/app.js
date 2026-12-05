@@ -2,8 +2,11 @@
 
 const byId = (id) => document.getElementById(id);
 const audio = byId('audio');
-const libraryStore = window.chapterLibrary;
+const deviceLibrary = window.chapterLibrary;
+let libraryStore = deviceLibrary;
 const originalId = libraryStore.originalId;
+const hostedPath = location.pathname === '/' || location.pathname === '/index.html';
+let libraryScope = hostedPath ? null : '';
 const coverImage = document.querySelector('[data-preset-art]');
 const presetCover = coverImage.getAttribute('src');
 const coverUrls = new Map();
@@ -152,10 +155,16 @@ function isValidBook(value) {
 }
 
 function progressKey(id) {
+  if (libraryScope) return `${storageKey}:${libraryScope}:${id}`;
+  return legacyProgressKey(id);
+}
+
+function legacyProgressKey(id) {
   return id === originalId ? storageKey : `${storageKey}:${id}`;
 }
 
 function readProgress(entry) {
+  if (libraryScope === null) return {};
   try {
     return JSON.parse(localStorage.getItem(progressKey(entry.id))) ?? {};
   } catch {
@@ -181,6 +190,7 @@ function loadProgress(entry) {
 }
 
 function saveProgress() {
+  if (libraryScope === null) return;
   try {
     localStorage.setItem(progressKey(activeEntry.id), JSON.stringify({
       book, position, speed: Number(speed.value), fileKey, bookmark,
@@ -474,7 +484,7 @@ function audioRecord(file) {
 }
 
 async function importAudio(file) {
-  if (!file || removingAudio || removingBook) return;
+  if (!file || libraryScope === null || removingAudio || removingBook) return;
   const record = audioRecord(file);
   const { key } = record;
   if (fileKey && fileKey !== key && !window.confirm('Replace the audio file and keep this book’s chapter list and listening position?')) return;
@@ -597,6 +607,7 @@ function dropAudio() {
 }
 
 async function restoreAudio() {
+  if (libraryScope === null) return;
   const id = operation;
   if (activeEntry.streamUrl) {
     const record = { name: activeEntry.book.title, key: activeEntry.id };
@@ -621,6 +632,7 @@ async function restoreAudio() {
 }
 
 async function removeAudio() {
+  if (libraryScope === null) return;
   if (!window.confirm('Remove the local audio copy? Your chapter list and listening position will stay.')) return;
   const id = ++operation;
   cancelProbe?.();
@@ -818,7 +830,7 @@ function isPersonalBook(entry) {
 }
 
 function bookFormat(entry) {
-  return Object.hasOwn(bookFormats, entry.format) ? entry.format : 'audiobook';
+  return entry.format === undefined ? 'audiobook' : entry.format;
 }
 
 function canOpenPlayer(entry) {
@@ -875,7 +887,7 @@ function shelfSpine(entry, details, open, current = false) {
   const finish = spineFinishes[colorIndex % spineFinishes.length];
   const format = bookFormat(entry);
   const author = details.author ? ` by ${details.author}` : '';
-  const label = `${details.title}${author} · ${bookFormats[format]}`;
+  const label = `${details.title}${author}${format ? ` · ${bookFormats[format]}` : ''}`;
 
   const slot = document.createElement('li');
   slot.className = 'shelf-slot';
@@ -897,7 +909,7 @@ function shelfSpine(entry, details, open, current = false) {
   spine.append(span('spine-title', details.title));
   if (details.author) spine.append(span('spine-author', details.author));
   const cap = span('spine-cap', '');
-  cap.append(bookIcon(formatIcons[format]));
+  cap.append(bookIcon(formatIcons[format] ?? 'i-book'));
   spine.append(cap);
   spine.addEventListener('click', () => open(spine));
   slot.append(spine);
@@ -945,7 +957,8 @@ function renderContinueBook() {
 
 function rememberActiveBook(id) {
   try {
-    localStorage.setItem(activeBookKey, id);
+    const key = libraryScope ? `${activeBookKey}:${libraryScope}` : activeBookKey;
+    if (libraryScope !== null) localStorage.setItem(key, id);
   } catch {
     // Per-book playback can continue when the last selection cannot be saved.
   }
@@ -1018,17 +1031,29 @@ function editionEntry(entry, namespace) {
 }
 
 async function initializeLibrary() {
-  const hostedPath = location.pathname === '/' || location.pathname === '/index.html';
   const editions = readBookCatalog('books.json');
   const streams = hostedPath ? readBookCatalog('/api/books', { cache: 'no-store', redirect: 'error' }) : [];
   let lastId;
   try {
-    lastId = localStorage.getItem(activeBookKey);
-    addedBooks = (await libraryStore.list()).filter((entry) =>
+    const account = hostedPath ? await deviceLibrary.connectAccount() : null;
+    if (account) libraryStore = account;
+    libraryScope = account?.accountId ?? '';
+    const key = libraryScope ? `${activeBookKey}:${libraryScope}` : activeBookKey;
+    try { lastId = localStorage.getItem(key); } catch { /* The account library still works. */ }
+    addedBooks = (account?.books ?? await deviceLibrary.list()).filter((entry) =>
       typeof entry?.id === 'string' && entry.id !== originalId
       && typeof entry.book?.title === 'string' && entry.book.title.trim() && typeof entry.book.author === 'string');
+    byId('libraryTools').hidden = false;
+    byId('importLibrary').hidden = !account;
+    byId('importDeviceLibrary').hidden = !account;
+    byId('signOutChapter').hidden = !account;
+    byId('chapterAccount').hidden = !account;
+    if (account) byId('chapterAccount').textContent = `Signed in as ${account.email}`;
+    libraryReady = true;
   } catch {
-    byId('libraryStatus').textContent = 'Chapter couldn’t open saved storage. You can still play audio in this session.';
+    const status = byId('libraryStatus');
+    status.textContent = libraryScope === null ? 'Sign in or reconnect to open your account library.'
+      : 'Chapter couldn’t open saved storage. You can still play audio in this session.';
   }
   const [published, hosted] = await Promise.all([editions, streams]);
   const streamedIds = new Set(hosted.map(({ id }) => id));
@@ -1039,10 +1064,89 @@ async function initializeLibrary() {
     streamUrl: new URL(`/api/audio/${entry.id}`, location.origin).href,
   }));
   const selected = [...addedBooks, ...presetBooks, ...hostedBooks].find((entry) => entry.id === lastId && canOpenPlayer(entry));
-  if (selected) activateBook(selected);
-  else void restoreAudio();
-  libraryReady = true;
+  if (libraryScope !== null) {
+    loadProgress(originalEntry);
+    renderBook();
+    if (selected) activateBook(selected);
+    else void restoreAudio();
+  }
   renderShelf();
+}
+
+function portableBook({ cover, audioSaveFailed, ...entry }) {
+  return { ...entry, format: entry.format ?? (isValidBook(entry.book) ? 'audiobook' : null) };
+}
+
+async function importIntoAccount(getBooks, onImported) {
+  if (!libraryStore.accountId || byId('libraryTools').getAttribute('aria-busy') === 'true') return;
+  const tools = byId('libraryTools');
+  const status = byId('libraryStatus');
+  tools.setAttribute('aria-busy', 'true');
+  status.textContent = 'Reading your import…';
+  let added = 0;
+  let skipped = 0;
+  try {
+    const books = await getBooks();
+    if (!Array.isArray(books) || !books.length) throw new Error('This file or browser has no books to import.');
+    if (books.some((entry) => !entry || typeof (entry.book ?? entry).title !== 'string')) {
+      throw new Error('Choose a Chapter JSON file containing books with titles.');
+    }
+    for (let offset = 0; offset < books.length; offset += 100) {
+      const result = await libraryStore.importBooks(books.slice(offset, offset + 100));
+      added += result.added;
+      skipped += result.skipped;
+    }
+    addedBooks = await libraryStore.list();
+    const notice = onImported ? await onImported(books) : '';
+    status.textContent = `Imported ${added} ${added === 1 ? 'book' : 'books'}. Skipped ${skipped} already in your library or repeated in the import.${notice}`;
+  } catch (error) {
+    if (added) {
+      addedBooks = await libraryStore.list().catch(() => addedBooks);
+      status.textContent = `Imported ${added} books before the import stopped. You can retry without creating duplicates. ${error.message}`;
+    } else status.textContent = error.message || 'Chapter couldn’t import this library.';
+  } finally {
+    tools.setAttribute('aria-busy', 'false');
+    renderShelf();
+  }
+}
+
+async function importDeviceBooks() {
+  return importIntoAccount(async () => {
+    const entries = await deviceLibrary.list();
+    return entries.map(portableBook);
+  }, async (entries) => {
+    const ids = new Set(addedBooks.map(({ id }) => id));
+    let incomplete = false;
+    for (const { id } of entries) {
+      if (!ids.has(id)) continue;
+      try {
+        const audioRecord = await deviceLibrary.readAudio(id);
+        if (audioRecord && !await libraryStore.readAudio(id)) await libraryStore.writeAudio(id, audioRecord);
+        const prior = localStorage.getItem(legacyProgressKey(id));
+        if (prior && !localStorage.getItem(progressKey(id))) localStorage.setItem(progressKey(id), prior);
+      } catch {
+        incomplete = true;
+      }
+    }
+    return incomplete ? ' Some audio or progress couldn’t be copied from this browser.' : '';
+  });
+}
+
+async function exportLibrary() {
+  const status = byId('libraryStatus');
+  try {
+    const entries = await libraryStore.list();
+    const file = new Blob([JSON.stringify({ books: entries.map(portableBook) }, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(file);
+    const download = document.createElement('a');
+    download.href = url;
+    download.download = 'chapter-library.json';
+    download.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    status.textContent = 'Downloaded your library as JSON.';
+  } catch {
+    status.textContent = 'Chapter couldn’t export your library. Try again.';
+  }
 }
 
 function stopBookLookup() {
@@ -1102,7 +1206,8 @@ function showBookDetails(metadata) {
   incompleteMatch = null;
   bookEditor.reset();
   for (const [id, value] of Object.entries(metadataFields(metadata))) byId(id).value = value;
-  bookType.value = editingEntry ? bookFormat(editingEntry) : '';
+  bookType.value = editingEntry ? bookFormat(editingEntry) ?? '' : '';
+  bookType.required = !editingEntry || bookFormat(editingEntry) !== null;
   byId('newBookStatus').value = editingEntry?.readingStatus ?? '';
   bookEditorStatus.textContent = '';
   byId('backToBookSearch').hidden = Boolean(editingEntry);
@@ -1224,9 +1329,10 @@ async function saveLibraryBook(event) {
   if (addingBook || removingBook || lookup || !libraryReady) return;
   const title = byId('newBookTitle').value.trim();
   const author = byId('newBookAuthor').value.trim();
-  const format = bookType.value;
+  const format = bookType.value || null;
   const readingStatus = byId('newBookStatus').value;
-  if (!title || !Object.hasOwn(bookFormats, format) || !Object.hasOwn(readingShelves, readingStatus)) {
+  const validFormat = Object.hasOwn(bookFormats, format) || (format === null && editingEntry?.format === null);
+  if (!title || !validFormat || !Object.hasOwn(readingShelves, readingStatus)) {
     bookEditorStatus.textContent = 'Enter a title and choose a book type and reading status.';
     if (!title) byId('newBookTitle').focus();
     return;
@@ -1278,7 +1384,9 @@ async function saveLibraryBook(event) {
       addedBooks.push(entry);
     }
     requestPersistentStorage();
-    finishEditor(entry, `${title} saved on this device.`);
+    const destination = libraryStore.accountId ? 'to your account' : 'on this device';
+    const audioWarning = entry.audioSaveFailed ? ' The audio couldn’t be saved. Attach it again from the player.' : '';
+    finishEditor(entry, `${title} saved ${destination}.${audioWarning}`);
   } catch (error) {
     bookEditorStatus.textContent = error?.name === 'QuotaExceededError'
       ? 'There isn’t enough app storage. Try saving the book without an audio file.'
@@ -1295,7 +1403,8 @@ async function removeFromShelf(entry, fromEditor = false) {
   const { id } = entry;
   const details = id === activeEntry.id ? book : playbackBook(entry);
   const warning = isValidBook(details) ? ' Its saved audio, position, and bookmark will also be removed.' : '';
-  if (!window.confirm(`Remove “${details.title}” from this device’s Chapter library?${warning}`)) return;
+  const destination = libraryStore.accountId ? 'your Chapter account' : 'this device’s Chapter library';
+  if (!window.confirm(`Remove “${details.title}” from ${destination}?${warning}`)) return;
 
   removingBook = true;
   byId('removeBook').disabled = true;
@@ -1316,7 +1425,7 @@ async function removeFromShelf(entry, fromEditor = false) {
     } catch {
       // The book and its media have already been removed from the library.
     }
-    const message = 'Book removed from this device’s Chapter library.';
+    const message = `Book removed from ${destination}.`;
     showPhoneView('library', !fromEditor);
     if (fromEditor) {
       dialogReturnFocus = byId('addBook');
@@ -1338,6 +1447,32 @@ fileInput.addEventListener('change', () => {
   fileInput.value = '';
   void importAudio(file);
 });
+
+byId('exportLibrary').addEventListener('click', () => void exportLibrary());
+byId('importLibrary').addEventListener('click', () => byId('libraryImportFile').click());
+byId('libraryImportFile').addEventListener('change', (event) => {
+  const file = event.target.files[0];
+  event.target.value = '';
+  if (file) void importIntoAccount(async () => {
+    if (file.size > 10_000_000) throw new Error('This import file is larger than 10 MB.');
+    try { return JSON.parse(await file.text())?.books; }
+    catch { throw new Error('Choose a valid Chapter JSON file.'); }
+  });
+});
+byId('importDeviceLibrary').addEventListener('click', () => {
+  if (window.confirm('Copy the books saved in this browser into your signed-in Chapter account?')) void importDeviceBooks();
+});
+
+async function checkAccountSession() {
+  if (!libraryStore.accountId || document.visibilityState === 'hidden') return;
+  try { await libraryStore.checkSession(); }
+  catch (error) {
+    if (error.status === 401 || error.status === 403 || error.status === 404) location.reload();
+  }
+}
+
+window.addEventListener('pageshow', (event) => { if (event.persisted) void checkAccountSession(); });
+document.addEventListener('visibilitychange', () => void checkAccountSession());
 
 function showPhoneView(view, moveFocus = true) {
   byId('main').dataset.phoneView = view;

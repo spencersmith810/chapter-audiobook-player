@@ -37,7 +37,8 @@ window.chapterLibrary = (() => {
     return opening;
   }
 
-  function audioKey(id) {
+  function audioKey(id, accountId) {
+    if (accountId) return `account:${accountId}:audio:${id}`;
     // Keep saved audio from the single-book app at its original key.
     return id === originalId ? 'current' : `library:audio:${id}`;
   }
@@ -112,25 +113,77 @@ window.chapterLibrary = (() => {
     });
   }
 
-  function readAudio(id) {
+  function readAudio(id, accountId) {
     return transact('readonly', (files, setResult) => {
-      const request = files.get(audioKey(id));
+      const request = files.get(audioKey(id, accountId));
       request.onsuccess = () => setResult(request.result);
     });
   }
 
-  function writeAudio(id, record) {
+  function writeAudio(id, record, accountId) {
     function write(files) {
-      if (record) files.put(record, audioKey(id));
-      else files.delete(audioKey(id));
+      if (record) files.put(record, audioKey(id, accountId));
+      else files.delete(audioKey(id, accountId));
     }
 
-    if (id === originalId || id.startsWith('preset:')) return transact('readwrite', write);
+    if (accountId || id === originalId || id.startsWith('preset:')) return transact('readwrite', write);
     return withCatalog('readwrite', (entries, files) => {
       if (!entries.some((entry) => entry.id === id)) throw new Error('This book is no longer in the library.');
       write(files);
     });
   }
 
-  return { originalId, list, add, remove, update, readAudio, writeAudio };
+  async function accountRequest(path = '', { method = 'GET', body, accountId } = {}) {
+    const headers = { Accept: 'application/json' };
+    if (accountId) headers['X-Chapter-Account'] = accountId;
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    const reply = await fetch(`/api/library${path}`, {
+      method, headers, cache: 'no-store', redirect: 'error',
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    if (reply.status === 404 && !accountId && path === '') return null;
+    const value = await reply.json().catch(() => null);
+    if (!reply.ok || !value) {
+      throw Object.assign(new Error(value?.error || 'Your Chapter account could not be reached.'), { status: reply.status });
+    }
+    return value;
+  }
+
+  async function connectAccount() {
+    const initial = await accountRequest();
+    if (!initial) return null;
+    const { accountId, email, books } = initial;
+    if (!/^[0-9a-f-]{36}$/.test(accountId) || !Array.isArray(books)) throw new Error('Chapter received an invalid account library.');
+
+    const request = (path, method, body) => accountRequest(path, { method, body, accountId });
+
+    async function save(id, method, data, audioRecord) {
+      const entry = await request(`/${encodeURIComponent(id)}`, method, data);
+      if (audioRecord) {
+        try {
+          await writeAudio(id, audioRecord, accountId);
+        } catch {
+          return { ...entry, audioSaveFailed: true };
+        }
+      }
+      return entry;
+    }
+
+    return {
+      accountId, email, books,
+      list: async () => (await request('')).books,
+      checkSession: () => request('/session'),
+      add: (entry, audioRecord) => save(entry.id, 'PUT', entry, audioRecord),
+      update: (id, changes, audioRecord) => save(id, 'PATCH', changes, audioRecord),
+      async remove(id) {
+        await request(`/${encodeURIComponent(id)}`, 'DELETE');
+        await writeAudio(id, null, accountId).catch(() => {});
+      },
+      readAudio: (id) => readAudio(id, accountId),
+      writeAudio: (id, record) => writeAudio(id, record, accountId),
+      importBooks: (entries) => request('/import', 'POST', { books: entries }),
+    };
+  }
+
+  return { originalId, list, add, remove, update, readAudio, writeAudio, connectAccount };
 })();

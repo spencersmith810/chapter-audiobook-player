@@ -71,6 +71,14 @@
         </div>
 
         <p id="libraryStatus" class="library-status" role="status"></p>
+        <p id="chapterAccount" class="library-account" hidden></p>
+        <div class="library-tools" id="libraryTools" aria-label="Library account and transfer" role="group" hidden>
+          <button class="button" id="importLibrary" type="button" hidden>Import JSON</button>
+          <button class="button" id="importDeviceLibrary" type="button" hidden>Import device books</button>
+          <button class="button" id="exportLibrary" type="button">Export library</button>
+          <a class="button" id="signOutChapter" href="/cdn-cgi/access/logout" hidden>Sign out</a>
+          <input id="libraryImportFile" type="file" accept="application/json,.json" hidden>
+        </div>
 
         <button class="continue-book" id="continueBook" type="button" hidden>
           <span class="continue-cover">

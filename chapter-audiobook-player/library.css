@@ -317,6 +317,23 @@ img.cover-pending { opacity: 0; }
 
 .library-status:not(:empty) { margin-top: 10px; }
 
+.library-account {
+  color: var(--muted);
+  font-size: .82rem;
+  overflow-wrap: anywhere;
+}
+
+.library-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.library-tools a { text-decoration: none; }
+
+.library-tools[aria-busy="true"] { opacity: .72; }
+
 .continue-book {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;

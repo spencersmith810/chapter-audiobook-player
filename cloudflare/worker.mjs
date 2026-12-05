@@ -1,6 +1,7 @@
+import { accountLibrary, privateHeaders } from './account-library.mjs';
+
 // Only the books named in the private catalog can be streamed.
 const catalogKey = 'catalog.json';
-const privateHeaders = { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' };
 const audioTypes = { mp3: 'audio/mpeg', m4a: 'audio/mp4', m4b: 'audio/mp4', wav: 'audio/wav', ogg: 'audio/ogg', flac: 'audio/flac', aac: 'audio/aac' };
 const algorithm = { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' };
 
@@ -8,7 +9,7 @@ function decode(segment) {
   return Uint8Array.from(atob(segment.replaceAll('-', '+').replaceAll('_', '/')), (byte) => byte.charCodeAt(0));
 }
 
-async function hasAccess(request, env) {
+async function accessIdentity(request, env) {
   const token = request.headers.get('Cf-Access-Jwt-Assertion');
   const team = env.CHAPTER_ACCESS_TEAM;
   if (!token || token.length > 8192 || !/^[a-z0-9][a-z0-9-]*$/.test(team ?? '') || !env.CHAPTER_ACCESS_AUD) return false;
@@ -23,7 +24,9 @@ async function hasAccess(request, env) {
     if (header.alg !== 'RS256' || typeof header.kid !== 'string' || claims.iss !== issuer
       || !Array.isArray(claims.aud) || !claims.aud.includes(env.CHAPTER_ACCESS_AUD)
       || !Number.isFinite(claims.exp) || claims.exp <= now || (claims.nbf !== undefined
-      && (!Number.isFinite(claims.nbf) || claims.nbf > now)) || typeof claims.email !== 'string' || !claims.email) return false;
+      && (!Number.isFinite(claims.nbf) || claims.nbf > now)) || claims.type !== 'app'
+      || typeof claims.email !== 'string' || !claims.email
+      || typeof claims.sub !== 'string' || !claims.sub || claims.sub.length > 255) return false;
 
     const keysResponse = await fetch(`${issuer}/cdn-cgi/access/certs`, { redirect: 'error' });
     if (!keysResponse.ok) return false;
@@ -31,7 +34,8 @@ async function hasAccess(request, env) {
     const jwk = keys.find((key) => key.kid === header.kid && key.kty === 'RSA');
     if (!jwk) return false;
     const key = await crypto.subtle.importKey('jwk', jwk, algorithm, false, ['verify']);
-    return await crypto.subtle.verify(algorithm, key, decode(signature), new TextEncoder().encode(`${encodedHeader}.${encodedClaims}`));
+    const verified = await crypto.subtle.verify(algorithm, key, decode(signature), new TextEncoder().encode(`${encodedHeader}.${encodedClaims}`));
+    return verified ? claims : false;
   } catch {
     return false;
   }
@@ -81,8 +85,16 @@ export default {
   async fetch(request, env) {
     const path = new URL(request.url).pathname;
     if (!path.startsWith('/api/')) return env.ASSETS?.fetch(request) ?? response(null, 404);
-    if (!await hasAccess(request, env)) return response('Sign in to Chapter to open the hosted library.', 403);
+    const identity = await accessIdentity(request, env);
+    if (!identity) return response('Sign in to Chapter to open the hosted library.', 403);
+    if (path === '/api/library' || path.startsWith('/api/library/')) return accountLibrary(request, env.LIBRARY_DB, identity);
     if (request.method !== 'GET' && request.method !== 'HEAD') return response(null, 405, { Allow: 'GET, HEAD' });
+
+    // Inviting readers to use their libraries does not grant access to the existing audio catalog.
+    if (env.LIBRARY_DB) {
+      const allowed = (env.CHAPTER_AUDIO_EMAILS ?? '').split(',').map((email) => email.trim().toLowerCase());
+      if (!allowed.includes(identity.email.toLowerCase())) return response(null, 403);
+    }
 
     try {
       const entries = await readCatalog(env.AUDIOBOOKS);
