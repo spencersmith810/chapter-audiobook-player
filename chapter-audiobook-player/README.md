@@ -1,12 +1,19 @@
 # Chapter
 
-Chapter is a personal audiobook bookshelf for your phone. The [book catalog](books.json) includes covers and chapter guides for *Common Goal*, *Game Changer*, and *Role Model* by Rachel Reid. Open a book on GitHub Pages to attach the matching audio file. The private Cloudflare app can stream these editions after sign-in.
+Chapter is a personal library for physical books, ebooks, and audiobooks. The [audiobook catalog](books.json) includes covers and chapter guides for *Common Goal*, *Game Changer*, and *Role Model* by Rachel Reid. Open an included book on GitHub Pages to attach the matching audio file. The private Cloudflare app can stream its hosted editions after sign-in.
 
 ## Add and open books
 
-1. Open **Library → Add book** and choose an audiobook file from the Files picker. You can also enter a title and author or choose a cover image.
-2. After Chapter confirms the book is saved, tap its spine to open it. Each audiobook has its own listening position, playback speed, chapter list, and bookmark.
-3. Use **Settings** to add chapter timestamps or edit book details. Put one timestamp and name on each line, such as `12:30 Chapter 2`, with increasing timestamps before the total duration.
+1. Open **Library → Add book** and search by title, optionally adding an author. Use an ISBN to find a specific edition.
+2. Choose a match and review the details from Open Library. If a search fails or returns no match, adjust the query, search again, or choose **Enter manually**. Chapter uses a placeholder when a cover is unavailable.
+3. Choose a book type and reading status, then select **Add to library**. Audiobooks appear on the Audiobooks shelf as well as their reading-status shelf. Attach audio while adding an audiobook or open its card later to attach a file.
+4. Open a book from a reading-status shelf to edit or delete it. For an existing audiobook without a reading status, open it and choose **Settings → Edit library entry**.
+
+Chapter saves your personal library in the browser on the device and site where you added it. Search requires a connection. You can revisit your shelves and add books manually with the app installed for offline use. Book lookups and cover art are supplied by [Open Library](https://openlibrary.org/).
+
+## Listen to an audiobook
+
+Once an audiobook has audio, tap its spine to open the player. Each audiobook has its own listening position, playback speed, chapter list, and bookmark. Use **Settings** to add chapter timestamps and set the duration. Put one timestamp and name on each line, such as `12:30 Chapter 2`, with increasing timestamps before the total duration.
 
 ## Keep your audio files
 
@@ -25,6 +32,8 @@ python3 -m http.server 8000
 ```
 
 Open [Chapter on localhost](http://localhost:8000/chapter-audiobook-player/). Use localhost for development and HTTPS for hosting so the browser can install the service worker. Increase the cache version in `sw.js` when changing the files in the offline app shell.
+
+To check the library, search for *Common Goal* by Rachel Reid, choose a result, and save it. Reopen its card, change the reading status, and reload to check that it moved and stayed saved. Try a title that returns no results and add it manually. Verify that it has a placeholder cover, then delete the test entry. Add an audiobook without audio, open it again to attach a test recording, and verify playback and resume after reloading.
 
 ## Private hosted books on Cloudflare
 

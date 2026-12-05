@@ -87,8 +87,9 @@ window.chapterLibrary = (() => {
       if (entry.id === originalId || entries.some(({ id }) => id === entry.id)) {
         throw new Error('This book is already in the library.');
       }
-      files.add(audioRecord, audioKey(entry.id));
+      if (audioRecord) files.add(audioRecord, audioKey(entry.id));
       files.put([...entries, entry], catalogKey);
+      return entry;
     });
   }
 
@@ -100,11 +101,14 @@ window.chapterLibrary = (() => {
     });
   }
 
-  function updateBook(id, book) {
-    if (id === originalId || id.startsWith('preset:')) return Promise.resolve();
+  function update(id, changes, audioRecord) {
     return withCatalog('readwrite', (entries, files) => {
-      if (!entries.some((entry) => entry.id === id)) throw new Error('This book is no longer in the library.');
-      files.put(entries.map((entry) => entry.id === id ? { ...entry, book } : entry), catalogKey);
+      const current = entries.find((entry) => entry.id === id);
+      if (!current) throw new Error('This book is no longer in the library.');
+      const next = { ...current, ...changes, book: { ...current.book, ...changes.book } };
+      if (audioRecord) files.put(audioRecord, audioKey(id));
+      files.put(entries.map((entry) => entry.id === id ? next : entry), catalogKey);
+      return next;
     });
   }
 
@@ -128,5 +132,5 @@ window.chapterLibrary = (() => {
     });
   }
 
-  return { originalId, list, add, remove, updateBook, readAudio, writeAudio };
+  return { originalId, list, add, remove, update, readAudio, writeAudio };
 })();
