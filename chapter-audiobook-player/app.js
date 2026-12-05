@@ -63,6 +63,7 @@ const preset = {
 const originalEntry = { id: originalId, book: preset, cover: null };
 let addedBooks = [];
 let hostedBooks = [];
+let presetBooks = [];
 let activeEntry = originalEntry;
 let libraryReady = false;
 let openingBook = false;
@@ -131,7 +132,8 @@ function readProgress(entry) {
 
 function loadProgress(entry) {
   const saved = readProgress(entry);
-  book = isValidBook(saved.book) ? saved.book : entry.book;
+  const placeholder = saved.book?.chapters?.length === 1 && saved.book.chapters[0]?.name === 'Full audiobook';
+  book = isValidBook(saved.book) && !(placeholder && entry.book.chapters.length > 1) ? saved.book : entry.book;
   position = Number.isFinite(saved.position) ? Math.max(0, saved.position)
     : entry.id === originalId && sameBook(book, preset) ? presetPosition : 0;
   bookmark = Number.isFinite(saved.bookmark) && saved.bookmark >= 0 ? saved.bookmark : null;
@@ -289,6 +291,7 @@ function centerCurrentChapter() {
 }
 
 function bookArt(entry, details = entry.book) {
+  if (entry.coverUrl) return entry.coverUrl;
   if (!entry.cover) return sameBook(details, preset) ? presetCover : '';
   if (!coverUrls.has(entry.id)) coverUrls.set(entry.id, URL.createObjectURL(entry.cover));
   return coverUrls.get(entry.id);
@@ -317,7 +320,7 @@ function updatePresetButton() {
   const button = byId('resume');
   button.hidden = activeEntry.id !== originalId || !isPresetBook() || duration() <= presetPosition;
   byId('resetBook').hidden = activeEntry.id !== originalId;
-  byId('removeBook').hidden = activeEntry.id === originalId || Boolean(activeEntry.streamUrl);
+  byId('removeBook').hidden = activeEntry.id === originalId || Boolean(activeEntry.streamUrl) || activeEntry.id.startsWith('preset:');
 }
 
 function updateNotice() {
@@ -744,7 +747,7 @@ function requestPersistentStorage() {
 }
 
 function renderShelf() {
-  const books = [originalEntry, ...addedBooks, ...hostedBooks];
+  const books = [originalEntry, ...addedBooks, ...presetBooks, ...hostedBooks];
   const colors = ['#3d596b', '#84482e', '#5c5330', '#663e52', '#405846', '#765d33'];
   const shelf = byId('bookshelf');
   const items = books.map((entry, index) => {
@@ -845,38 +848,50 @@ async function openFromShelf(entry, spine) {
   openingBook = false;
 }
 
-async function initializeLibrary() {
-  let selected;
+async function readBookCatalog(url, options) {
   try {
+    const reply = await fetch(url, options);
+    if (!reply.ok) return [];
+    const entries = await reply.json();
+    if (!Array.isArray(entries)) return [];
+    return entries.filter((entry) =>
+      typeof entry?.id === 'string' && /^[a-z0-9][a-z0-9-]{0,63}$/.test(entry.id) && isValidBook(entry));
+  } catch {
+    return [];
+  }
+}
+
+function editionEntry(entry, namespace) {
+  const { id, title, author, duration, chapters, cover } = entry;
+  const coverUrl = /^(?:cover\.webp|covers\/[a-z0-9-]+\.webp)$/.test(cover ?? '')
+    ? new URL(cover, location.href).href : '';
+  return { id: `${namespace}:${id}`, book: { title, author, duration, chapters }, coverUrl };
+}
+
+async function initializeLibrary() {
+  const hostedPath = location.pathname === '/' || location.pathname === '/index.html';
+  const editions = readBookCatalog('books.json');
+  const streams = hostedPath ? readBookCatalog('/api/books', { cache: 'no-store', redirect: 'error' }) : [];
+  let lastId;
+  try {
+    lastId = localStorage.getItem(activeBookKey);
     addedBooks = (await libraryStore.list()).filter((entry) => entry.id !== originalId && isValidBook(entry.book));
-    selected = addedBooks.find((entry) => entry.id === localStorage.getItem(activeBookKey));
   } catch {
     byId('libraryStatus').textContent = 'Chapter couldn’t open saved storage. You can still play audio in this session.';
   }
+  const [published, hosted] = await Promise.all([editions, streams]);
+  const streamedIds = new Set(hosted.map(({ id }) => id));
+  presetBooks = published.filter(({ id }) => id !== 'common-goal' && !streamedIds.has(id))
+    .map((entry) => editionEntry(entry, 'preset'));
+  hostedBooks = hosted.map((entry) => ({
+    ...editionEntry(entry, 'hosted'),
+    streamUrl: new URL(`/api/audio/${entry.id}`, location.origin).href,
+  }));
+  const selected = [...addedBooks, ...presetBooks, ...hostedBooks].find((entry) => entry.id === lastId);
   if (selected) activateBook(selected);
   else void restoreAudio();
   libraryReady = true;
   renderShelf();
-  // The existing GitHub Pages path continues to use the device library only.
-  if (location.pathname !== '/' && location.pathname !== '/index.html') return;
-  try {
-    const reply = await fetch('/api/books', { cache: 'no-store', redirect: 'error' });
-    if (!reply.ok) return;
-    const entries = await reply.json();
-    if (!Array.isArray(entries)) return;
-    hostedBooks = entries.filter((entry) => typeof entry?.id === 'string' && /^[a-z0-9][a-z0-9-]{0,63}$/.test(entry.id) && isValidBook(entry))
-      .map((entry) => ({
-        id: `hosted:${entry.id}`,
-        book: { title: entry.title, author: entry.author, duration: entry.duration, chapters: entry.chapters },
-        streamUrl: new URL(`/api/audio/${entry.id}`, location.origin).href,
-      }));
-    if (document.documentElement.dataset.view !== 'library' || openingBook) return;
-    const last = hostedBooks.find((entry) => entry.id === localStorage.getItem(activeBookKey));
-    if (last) activateBook(last);
-    renderShelf();
-  } catch {
-    // The device library remains available when the hosted catalog cannot be reached.
-  }
 }
 
 async function prepareCover(file) {

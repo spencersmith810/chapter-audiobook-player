@@ -87,7 +87,7 @@ export default {
     try {
       const entries = await readCatalog(env.AUDIOBOOKS);
       if (path === '/api/books' && request.method === 'GET') {
-        const books = entries.map(({ id, title, author, duration, chapters }) => ({ id, title, author, duration, chapters }));
+        const books = entries.map(({ id, title, author, duration, chapters, cover }) => ({ id, title, author, duration, chapters, cover }));
         return Response.json(books, { headers: privateHeaders });
       }
       const match = path.match(/^\/api\/audio\/([a-z0-9][a-z0-9-]{0,63})$/);

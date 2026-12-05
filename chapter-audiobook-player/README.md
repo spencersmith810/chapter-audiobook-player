@@ -1,6 +1,6 @@
 # Chapter
 
-Chapter is a personal audiobook bookshelf for your phone. It includes the cover and chapter guide for *Common Goal* by Rachel Reid. Open the book to add a matching audio file if one is needed. An existing installation keeps its saved audio and listening spot.
+Chapter is a personal audiobook bookshelf for your phone. The [book catalog](books.json) includes covers and chapter guides for *Common Goal*, *Game Changer*, and *Role Model* by Rachel Reid. Open a book on GitHub Pages to attach the matching audio file. The private Cloudflare app can stream these editions after sign-in.
 
 ## Add and open books
 
@@ -35,7 +35,7 @@ The original GitHub Pages address remains available for local books. A separate 
 3. Set up Cloudflare Zero Trust on its free plan. Protect the `chapter-audiobook` Worker with **Access → All traffic** and an Allow policy for specific email addresses. Enable the one-time PIN sign-in option. Set `CHAPTER_ACCESS_TEAM` to the Zero Trust team name and `CHAPTER_ACCESS_AUD` to the application's audience tag, then deploy again with the same bucket name. These values are identifiers.
 4. Open the Worker URL in a signed-out browser and confirm it asks you to sign in. Sign in with an approved email and test the sample book, including seeking. A direct request to `/api/books` or an audio URL without a valid Access token must never return private data. Do this before uploading real audiobooks.
 
-Upload a JSON file named `catalog.json` to the bucket root. Each entry names one audio object and the chapter guide for that edition. Set `duration` to seconds and give each book a unique, stable lowercase ID.
+When adding a hosted book, put its cover in `covers/` and add its title, author, duration in seconds, and chapter start times to [books.json](books.json). Give the book a unique, stable lowercase ID. Copy the same metadata into `catalog.json` at the root of the private R2 bucket and add the `audio` object key there. Keep audiobook files and their object keys in R2. Chapter offsets are specific to the recordings used here. In this copy of *Role Model*, Chapter 25 comes after Chapter 26 and the closing credits. The timestamps follow the file's playback order.
 
 ```json
 [
@@ -44,6 +44,7 @@ Upload a JSON file named `catalog.json` to the bucket root. Each entry names one
     "title": "Sample audiobook",
     "author": "",
     "duration": 120,
+    "cover": "covers/sample.webp",
     "audio": "audio/sample.mp3",
     "chapters": [{ "at": 0, "name": "Full audiobook" }]
   }

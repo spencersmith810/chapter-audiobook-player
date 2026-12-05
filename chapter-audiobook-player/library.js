@@ -101,7 +101,7 @@ window.chapterLibrary = (() => {
   }
 
   function updateBook(id, book) {
-    if (id === originalId) return Promise.resolve();
+    if (id === originalId || id.startsWith('preset:')) return Promise.resolve();
     return withCatalog('readwrite', (entries, files) => {
       if (!entries.some((entry) => entry.id === id)) throw new Error('This book is no longer in the library.');
       files.put(entries.map((entry) => entry.id === id ? { ...entry, book } : entry), catalogKey);
@@ -121,7 +121,7 @@ window.chapterLibrary = (() => {
       else files.delete(audioKey(id));
     }
 
-    if (id === originalId) return transact('readwrite', write);
+    if (id === originalId || id.startsWith('preset:')) return transact('readwrite', write);
     return withCatalog('readwrite', (entries, files) => {
       if (!entries.some((entry) => entry.id === id)) throw new Error('This book is no longer in the library.');
       write(files);

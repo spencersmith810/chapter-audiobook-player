@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'chapter-shell-';
-const CACHE_NAME = CACHE_PREFIX + 'v7';
+const CACHE_NAME = CACHE_PREFIX + 'v8';
 const scope = new URL(self.registration.scope);
 const indexUrl = new URL('index.html', scope);
 const shellUrls = [
@@ -9,6 +9,9 @@ const shellUrls = [
   new URL('library.js', scope),
   new URL('app.js', scope),
   new URL('cover.webp', scope),
+  new URL('books.json', scope),
+  new URL('covers/game-changer.webp', scope),
+  new URL('covers/role-model.webp', scope),
   new URL('manifest.webmanifest', scope),
   new URL('icon-192.png', scope),
   new URL('icon-512.png', scope),
