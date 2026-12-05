@@ -62,6 +62,7 @@ const preset = {
 
 const originalEntry = { id: originalId, book: preset, cover: null };
 let addedBooks = [];
+let hostedBooks = [];
 let activeEntry = originalEntry;
 let libraryReady = false;
 let openingBook = false;
@@ -316,7 +317,7 @@ function updatePresetButton() {
   const button = byId('resume');
   button.hidden = activeEntry.id !== originalId || !isPresetBook() || duration() <= presetPosition;
   byId('resetBook').hidden = activeEntry.id !== originalId;
-  byId('removeBook').hidden = activeEntry.id === originalId;
+  byId('removeBook').hidden = activeEntry.id === originalId || Boolean(activeEntry.streamUrl);
 }
 
 function updateNotice() {
@@ -369,9 +370,11 @@ function updateSourceControls() {
   const hasSource = Boolean(source);
   byId('sourceName').textContent = source?.record.name ?? initialSourceName;
   byId('clearAudio').disabled = removingAudio || (!hasSource && !fileKey);
+  byId('clearAudio').hidden = Boolean(activeEntry.streamUrl);
   for (const { button, label, initialLabel } of importButtons) {
     const text = hasSource ? 'Replace audio' : initialLabel;
     button.disabled = removingAudio;
+    button.hidden = Boolean(activeEntry.streamUrl);
     if (label) label.textContent = text;
     else button.setAttribute('aria-label', text);
   }
@@ -501,7 +504,7 @@ function handleAudioError() {
     attachAudio(fallback.record, fallback.url, failed.id, false,
       'Couldn’t open the replacement. Your previous audio is ready.');
   } else if (failed.id === operation) {
-    setStatus(wasReady
+    setStatus(activeEntry.streamUrl ? 'Streaming stopped. Check your connection and sign in to Chapter again if needed.' : wasReady
       ? 'Playback stopped because the audio couldn’t be read. Try selecting the file again.'
       : 'Couldn’t open this audio. Try selecting the file again.');
   }
@@ -532,6 +535,11 @@ function dropAudio() {
 
 async function restoreAudio() {
   const id = operation;
+  if (activeEntry.streamUrl) {
+    const record = { name: activeEntry.book.title, key: activeEntry.id };
+    attachAudio(record, activeEntry.streamUrl, id, false, 'Streaming from the hosted library.');
+    return;
+  }
   try {
     const record = await libraryStore.readAudio(activeEntry.id);
     if (id !== operation) return;
@@ -723,7 +731,7 @@ function saveBookDetails() {
     seek(position);
     renderBook();
     byId('formMessage').textContent = 'Book details saved.';
-    void libraryStore.updateBook(activeEntry.id, book).catch(() => {});
+    if (!activeEntry.streamUrl) void libraryStore.updateBook(activeEntry.id, book).catch(() => {});
   } catch (error) {
     byId('formMessage').textContent = error.message;
     errorField.focus();
@@ -736,7 +744,7 @@ function requestPersistentStorage() {
 }
 
 function renderShelf() {
-  const books = [originalEntry, ...addedBooks];
+  const books = [originalEntry, ...addedBooks, ...hostedBooks];
   const colors = ['#3d596b', '#84482e', '#5c5330', '#663e52', '#405846', '#765d33'];
   const shelf = byId('bookshelf');
   const items = books.map((entry, index) => {
@@ -849,6 +857,26 @@ async function initializeLibrary() {
   else void restoreAudio();
   libraryReady = true;
   renderShelf();
+  // The existing GitHub Pages path continues to use the device library only.
+  if (location.pathname !== '/' && location.pathname !== '/index.html') return;
+  try {
+    const reply = await fetch('/api/books', { cache: 'no-store', redirect: 'error' });
+    if (!reply.ok) return;
+    const entries = await reply.json();
+    if (!Array.isArray(entries)) return;
+    hostedBooks = entries.filter((entry) => typeof entry?.id === 'string' && /^[a-z0-9][a-z0-9-]{0,63}$/.test(entry.id) && isValidBook(entry))
+      .map((entry) => ({
+        id: `hosted:${entry.id}`,
+        book: { title: entry.title, author: entry.author, duration: entry.duration, chapters: entry.chapters },
+        streamUrl: new URL(`/api/audio/${entry.id}`, location.origin).href,
+      }));
+    if (document.documentElement.dataset.view !== 'library' || openingBook) return;
+    const last = hostedBooks.find((entry) => entry.id === localStorage.getItem(activeBookKey));
+    if (last) activateBook(last);
+    renderShelf();
+  } catch {
+    // The device library remains available when the hosted catalog cannot be reached.
+  }
 }
 
 async function prepareCover(file) {
@@ -1001,7 +1029,8 @@ byId('importTop').addEventListener('click', () => {
 });
 
 byId('play').addEventListener('click', () => {
-  if (!source && !removingAudio) fileInput.click();
+  if (!source && activeEntry.streamUrl) void restoreAudio();
+  else if (!source && !removingAudio) fileInput.click();
   else if (!source) return;
   else if (!source.ready) setStatus('The audio is still opening.');
   else if (audio.paused) void playAudio();

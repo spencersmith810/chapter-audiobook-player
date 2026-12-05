@@ -25,3 +25,29 @@ python3 -m http.server 8000
 ```
 
 Open [Chapter on localhost](http://localhost:8000/chapter-audiobook-player/). Use localhost for development and HTTPS for hosting so the browser can install the service worker. Increase the cache version in `sw.js` when changing the files in the offline app shell.
+
+## Private hosted books on Cloudflare
+
+The original GitHub Pages address remains available for local books. A separate Cloudflare Worker address can show R2 books and stream them after sign-in. The hosted player keeps listening progress on the current device. Hosted audio requires a connection.
+
+1. In Cloudflare, keep the existing R2 bucket on **Standard** storage with the public development URL and public custom domains disabled. Upload audio you intend to share under the `audio/` prefix. Use a small test file first. Keep the account's total Standard storage below the free allowance. A 9 GB working budget leaves space for other objects. Chapter's hosted API is read-only, so uploads and storage totals are managed in the R2 dashboard.
+2. From the repository’s `cloudflare/` directory, run `npm ci` with a Node.js version supported by the installed Cloudflare CLI. Set `CHAPTER_R2_BUCKET` to the existing bucket name. With an authenticated Cloudflare CLI session, run `npx cf deploy` to create the Worker. Without the Access settings, the API rejects all audio and catalog requests.
+3. Set up Cloudflare Zero Trust on its free plan. Protect the `chapter-audiobook` Worker with **Access → All traffic** and an Allow policy for specific email addresses. Enable the one-time PIN sign-in option. Set `CHAPTER_ACCESS_TEAM` to the Zero Trust team name and `CHAPTER_ACCESS_AUD` to the application's audience tag, then deploy again with the same bucket name. These values are identifiers.
+4. Open the Worker URL in a signed-out browser and confirm it asks you to sign in. Sign in with an approved email and test the sample book, including seeking. A direct request to `/api/books` or an audio URL without a valid Access token must never return private data. Do this before uploading real audiobooks.
+
+Upload a JSON file named `catalog.json` to the bucket root. Each entry names one audio object and the chapter guide for that edition. Set `duration` to seconds and give each book a unique, stable lowercase ID.
+
+```json
+[
+  {
+    "id": "sample",
+    "title": "Sample audiobook",
+    "author": "",
+    "duration": 120,
+    "audio": "audio/sample.mp3",
+    "chapters": [{ "at": 0, "name": "Full audiobook" }]
+  }
+]
+```
+
+[Cloudflare Access setup](https://developers.cloudflare.com/workers/configuration/cloudflare-access/) · [R2 pricing](https://developers.cloudflare.com/r2/pricing/)
