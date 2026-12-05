@@ -28,7 +28,8 @@ async function accessIdentity(request, env) {
       || typeof claims.email !== 'string' || !claims.email
       || typeof claims.sub !== 'string' || !claims.sub || claims.sub.length > 255) return false;
 
-    const keysResponse = await fetch(`${issuer}/cdn-cgi/access/certs`, { redirect: 'error' });
+    // This Worker's compatibility date supports manual redirects. The status check rejects any redirect.
+    const keysResponse = await fetch(`${issuer}/cdn-cgi/access/certs`, { redirect: 'manual' });
     if (!keysResponse.ok) return false;
     const { keys } = await keysResponse.json();
     const jwk = keys.find((key) => key.kid === header.kid && key.kty === 'RSA');
