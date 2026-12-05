@@ -1,71 +1,208 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#15191e"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><title>Chapter — Audiobook player</title><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><style>
-:root{color-scheme:dark;--bg:#15191e;--panel:#222930;--muted:#aab6bf;--ink:#f5f5ef;--accent:#b8e1c3;--line:#39434a}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px system-ui,-apple-system,sans-serif}main{max-width:560px;margin:auto;padding:calc(16px + env(safe-area-inset-top)) 20px calc(32px + env(safe-area-inset-bottom))}header,.row{display:flex;align-items:center;justify-content:space-between;gap:12px}header{margin-bottom:22px}.brand{font-weight:750;font-size:24px;letter-spacing:-1px}.eyebrow{font-size:11px;letter-spacing:2px;text-transform:uppercase;color:var(--muted);font-weight:700}button,select,input,textarea{font:inherit}button,select{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:13px;padding:12px;cursor:pointer;touch-action:manipulation}button:active{transform:scale(.97)}button:disabled{opacity:.45;cursor:default}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--accent)}.book{text-align:center}.cover{background:linear-gradient(145deg,#233f51,#56796e 65%,#c6af83);width:136px;height:178px;margin:0 auto 20px;border-radius:5px 12px 12px 5px;box-shadow:0 14px 32px #0006;display:flex;flex-direction:column;justify-content:space-between;padding:18px;text-align:left;border-left:5px solid #ffffff22}.cover span{font-family:Georgia,serif;font-size:25px;line-height:1.05;overflow-wrap:anywhere}.cover small{font-size:11px;letter-spacing:1px;text-transform:uppercase}h1{font-size:30px;letter-spacing:-1px;margin:0;line-height:1.15}h2{font-size:20px;letter-spacing:-.3px;margin:0}p{margin:8px 0}.muted{color:var(--muted);font-size:13px}.player{padding:20px 0 16px}input[type=range]{width:100%;accent-color:var(--accent);height:30px;margin:10px 0 0}.time{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}.controls{display:flex;align-items:center;justify-content:center;gap:14px;margin:18px 0}.controls button{min-width:48px;min-height:48px;background:transparent;border:0;font-size:20px;padding:7px}.controls .play{width:70px;height:70px;border-radius:50%;background:var(--accent);color:#17251d;font-size:27px}.options{display:flex;justify-content:space-between;align-items:center;gap:8px}.options select,.options button{font-size:13px;padding:10px;max-width:50%}.panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:16px;margin:14px 0}.progress{height:5px;border-radius:20px;background:var(--line);overflow:hidden;margin:10px 0}.fill{height:100%;background:var(--accent);width:0;transition:width .2s}.stats{display:flex;justify-content:space-between;gap:10px}.stats strong{display:block;font-size:19px;font-variant-numeric:tabular-nums}.stats>div:last-child{text-align:right}.primary{background:var(--accent);color:#17251d;font-weight:700;border:0;width:100%}.secondary{width:100%;margin-top:8px}.chapters{margin-top:24px}.chapter{width:100%;display:flex;align-items:center;text-align:left;gap:12px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;padding:14px 4px}.chapter.active{background:#b8e1c315;border-radius:10px;border-bottom-color:transparent;padding:14px 10px}.chapter .n{color:var(--muted);font-variant-numeric:tabular-nums;min-width:25px;font-size:13px}.chapter.active .n,.chapter.active .name{color:var(--accent);font-weight:700}.chapter .name{flex:1}.chapter .dur{color:var(--muted);font-size:12px;text-align:right;white-space:nowrap}.chip{color:var(--accent);font-size:12px}details{margin-top:24px;color:var(--muted)}summary{cursor:pointer;padding:12px 0}details label{display:block;margin:10px 0 4px;font-size:13px}input[type=text],textarea{width:100%;background:#161b20;color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:10px}textarea{min-height:180px;resize:vertical}#status{overflow-wrap:anywhere}.hidden{display:none}#notice{font-size:12px;color:var(--muted);line-height:1.5} .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-</style></head><body><main><header><div class="brand">chapter<span style="color:var(--accent)">.</span></div><button id="importTop" aria-label="Import audio">＋ MP3</button></header>
-<section class="book"><div class="cover" aria-hidden="true"><small>Audiobook</small><span id="coverTitle">Common Goal</span><small id="coverAuthor">Rachel Reid</small></div><div class="eyebrow">Now listening</div><h1 id="title">Common Goal</h1><p class="muted" id="author">Rachel Reid</p><p id="currentChapter" class="chip">Chapter 9</p></section>
-<audio id="audio" preload="metadata"></audio><input type="file" accept="audio/*,.mp3,.m4a,.m4b" id="file" hidden>
-<section class="player"><label for="seek" class="sr">Playback position</label><input type="range" id="seek" min="0" max="36957" step="1" value="10204"><div class="row time"><span id="elapsed">2:50:04</span><span id="total">10:15:57</span></div><div class="controls"><button id="prev" aria-label="Previous chapter">|◀</button><button id="back" aria-label="Rewind 15 seconds">↶<small style="font-size:12px">15</small></button><button class="play" id="play" aria-label="Play">▶</button><button id="forward" aria-label="Forward 30 seconds">30<small>↷</small></button><button id="next" aria-label="Next chapter">▶|</button></div><div class="options"><label class="sr" for="speed">Playback speed</label><select id="speed"><option>.5</option><option>.75</option><option selected>1</option><option>1.25</option><option>1.5</option><option>1.75</option><option>2</option><option>2.5</option><option>3</option></select><label class="sr" for="sleep">Sleep timer</label><select id="sleep"><option value="0">Sleep timer: off</option><option value="5">5 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="45">45 minutes</option><option value="60">60 minutes</option><option value="chapter">End of chapter</option></select></div><p class="muted" id="timerText" aria-live="polite"></p></section>
-<section class="panel"><div class="row"><span class="eyebrow">Book progress</span><strong id="percent">27.6%</strong></div><div class="progress"><div class="fill" id="bar"></div></div><div class="stats"><div><span class="muted">Current chapter</span><strong id="chapterPercent">0%</strong></div><div><span class="muted">Listening time left</span><strong id="remaining">7h 25m</strong></div></div></section>
-<section class="panel"><button id="import" class="primary">Import your MP3</button><button id="resume" class="secondary">Go to Chapter 9 · 2:50:04</button><p class="muted" id="status" role="status">No audio imported yet. Chapter timestamps are ready.</p><p id="notice">Audio stays on this device. If local storage is unavailable or full, you can reselect your MP3 and resume from your saved position.</p></section>
-<section class="chapters"><div class="row"><h2>Chapters</h2><span id="chapterCount" class="muted">24 sections</span></div><div id="chapterList"></div></section>
-<details><summary>Edit book or chapter timestamps</summary><label for="editTitle">Title</label><input id="editTitle" type="text"><label for="editAuthor">Author</label><input id="editAuthor" type="text"><label for="editDuration">Total duration (HH:MM:SS)</label><input id="editDuration" type="text"><label for="editChapters">One timestamp and chapter name per line</label><textarea id="editChapters"></textarea><button class="primary" id="saveBook">Save book details</button><button class="secondary" id="resetBook">Restore Common Goal details</button><p class="muted">This player holds one audio file at a time. Before switching books, export or note your progress if you want to keep it.</p><button id="clearAudio" class="secondary">Remove saved audio</button></details>
-</main><script>
-'use strict';
-const $=id=>document.getElementById(id),audio=$('audio');
-const raw=`0:16 Chapter 1
-11:24 Chapter 2
-37:04 Chapter 3
-51:47 Chapter 4
-1:28:00 Chapter 5
-1:45:48 Chapter 6
-2:03:07 Chapter 7
-2:29:12 Chapter 8
-2:50:04 Chapter 9
-3:10:32 Chapter 10
-3:52:55 Chapter 11
-4:20:41 Chapter 12
-4:41:17 Chapter 13
-5:33:08 Chapter 14
-6:22:42 Chapter 15
-6:49:58 Chapter 16
-7:00:56 Chapter 17
-7:41:47 Chapter 18
-7:54:35 Chapter 19
-8:06:01 Chapter 20
-8:34:41 Chapter 21
-8:56:07 Chapter 22
-9:13:27 Chapter 23
-9:42:59 Epilogue`;
-function seconds(s){if(!/^\d+(?::[0-5]\d){1,2}$/.test(s))return NaN;return s.split(':').reduce((n,v)=>n*60+Number(v),0)}
-function parse(s){const a=s.trim().split(/\n/).filter(x=>x.trim()).map(l=>{const m=l.trim().match(/^(\S+)\s+(.+)$/);if(!m||!Number.isFinite(seconds(m[1])))throw Error('Invalid chapter line: '+l);return {at:seconds(m[1]),name:m[2]}});if(!a.length||a.some((x,i)=>i&&x.at<=a[i-1].at))throw Error('Chapter timestamps must be in increasing order.');return a}
-const defaults={title:'Common Goal',author:'Rachel Reid',duration:36957,chapters:parse(raw)};const KEY='chapter-player-v1';let state={book:defaults,position:10204,speed:1,fileKey:''};try{const saved=JSON.parse(localStorage.getItem(KEY));if(saved?.book?.chapters?.length)state={...state,...saved}}catch(e){};
-let book=state.book,position=Number(state.position)||0,loaded=false,url='',pending=position,dbPromise,sleepEnd=0,sleepChapterEnd=0,activeRow=-2,lastSave=0,storageOK=true,loadingId=0;
-function save(){state={...state,book,position,speed:Number($('speed').value)};try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){if(storageOK){storageOK=false;$('notice').textContent='This browser could not save progress. Keep the page open or note your timestamp before closing.'}}}
-function fmt(t){t=Math.max(0,Math.floor(t||0));const h=Math.floor(t/3600),m=Math.floor(t/60)%60,s=t%60;return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(s).padStart(2,'0')}
-function duration(){return loaded&&Number.isFinite(audio.duration)&&audio.duration>0?audio.duration:book.duration}
-function chapterIndex(t){let i=-1;for(let j=0;j<book.chapters.length;j++){if(t>=book.chapters[j].at)i=j;else break}return i}
-function chapterEnd(i){return Math.min(duration(),book.chapters[i+1]?.at??duration())}
-function update(){const d=duration(),p=Math.max(0,Math.min(position,d)),i=chapterIndex(p),start=i<0?0:book.chapters[i].at,end=chapterEnd(i),pct=d?p/d*100:0,rem=Math.max(0,(d-p)/Number($('speed').value));$('seek').max=d;$('seek').value=p;$('elapsed').textContent=fmt(p);$('total').textContent=fmt(d);$('currentChapter').textContent=i<0?'Opening':book.chapters[i].name;$('percent').textContent=pct.toFixed(1)+'%';$('bar').style.width=pct+'%';$('chapterPercent').textContent=Math.round(Math.max(0,Math.min(1,(p-start)/Math.max(1,end-start)))*100)+'%';$('remaining').textContent=Math.floor(rem/3600)+'h '+Math.floor(rem%3600/60)+'m';if(activeRow!==i){activeRow=i;document.querySelectorAll('.chapter').forEach((el,j)=>{el.classList.toggle('active',j===i);if(j===i)el.setAttribute('aria-current','true');else el.removeAttribute('aria-current')});mediaMetadata()}}
-function build(){for(const id of ['title','coverTitle'])$(id).textContent=book.title;for(const id of ['author','coverAuthor'])$(id).textContent=book.author;document.title=book.title+' — Chapter';$('chapterCount').textContent=book.chapters.length+' sections';$('chapterList').replaceChildren();book.chapters.forEach((c,i)=>{const b=document.createElement('button');b.className='chapter';const n=document.createElement('span');n.className='n';n.textContent=String(i+1).padStart(2,'0');const name=document.createElement('span');name.className='name';name.textContent=c.name;const dur=document.createElement('span');dur.className='dur';dur.textContent=fmt(c.at)+' · '+fmt(Math.max(0,chapterEnd(i)-c.at));b.append(n,name,dur);b.onclick=()=>seek(c.at);$('chapterList').append(b)});$('editTitle').value=book.title;$('editAuthor').value=book.author;$('editDuration').value=fmt(book.duration);$('editChapters').value=book.chapters.map(c=>fmt(c.at)+' '+c.name).join('\n');$('resume').classList.toggle('hidden',book.title!==defaults.title);activeRow=-2;update()}
-function seek(t){position=Math.max(0,Math.min(Number(t)||0,duration()));pending=position;if(loaded)try{audio.currentTime=position}catch(e){}update();save()}
-function db(){if(!dbPromise)dbPromise=new Promise((resolve,reject)=>{const r=indexedDB.open('chapter-audio',1);r.onupgradeneeded=()=>r.result.createObjectStore('files');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)});return dbPromise}
-async function dbGet(){const d=await db();return new Promise((res,rej)=>{const r=d.transaction('files').objectStore('files').get('current');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
-async function dbPut(value){const d=await db();return new Promise((res,rej)=>{const tx=d.transaction('files','readwrite');const s=tx.objectStore('files');if(value)s.put(value,'current');else s.delete('current');tx.oncomplete=res;tx.onerror=()=>rej(tx.error);tx.onabort=()=>rej(tx.error)})}
-function attach(blob,name){audio.pause();loaded=false;pending=position;if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(blob);audio.src=url;audio.load();$('status').textContent='Opening '+name+'…';$('import').textContent='Replace MP3';audio.playbackRate=Number($('speed').value)}
-function fileKey(f){return f.name+'|'+f.size+'|'+f.lastModified}
-async function importFile(f){if(!f)return;const id=++loadingId,key=fileKey(f);if(state.fileKey&&state.fileKey!==key&&!confirm('Replace the audio file? The current chapter list stays. Keep your position for another copy of the same book, or edit the book details for a new book.'))return;state.fileKey=key;save();attach(f,f.name);$('status').textContent='Opening audio and saving a local copy…';try{await dbPut({blob:f,name:f.name,key});if(id===loadingId)$('status').textContent='Saved on this device: '+f.name}catch(e){if(id===loadingId)$('status').textContent='Audio opened, but offline storage is unavailable or full. Reimport the MP3 next time.'}}
-$('file').onchange=e=>{importFile(e.target.files[0]);e.target.value=''};for(const id of ['import','importTop'])$(id).onclick=()=>$('file').click();
-audio.addEventListener('loadedmetadata',()=>{loaded=true;const d=duration();position=Math.min(pending,d);try{audio.currentTime=position}catch(e){}audio.playbackRate=Number($('speed').value);build();if(book.title===defaults.title&&Math.abs(d-defaults.duration)>30)$('notice').textContent='Your audio duration differs from the screenshot. Chapter timestamps may not align; you can edit them below.';save()});
-audio.addEventListener('error',()=>{loaded=false;$('status').textContent='Could not play this file. Try selecting a valid MP3 again.';update()});
-function tick(){if(loaded&&!audio.seeking){position=audio.currentTime;update();if(Date.now()-lastSave>1500){lastSave=Date.now();save()}if((sleepEnd&&Date.now()>=sleepEnd)||(sleepChapterEnd&&position>=sleepChapterEnd)){audio.pause();clearSleep()}}}
-audio.addEventListener('timeupdate',tick);audio.addEventListener('seeked',()=>{position=audio.currentTime;update();save()});audio.addEventListener('play',()=>{$('play').textContent='❚❚';$('play').setAttribute('aria-label','Pause');if('mediaSession'in navigator)navigator.mediaSession.playbackState='playing'});audio.addEventListener('pause',()=>{$('play').textContent='▶';$('play').setAttribute('aria-label','Play');if('mediaSession'in navigator)navigator.mediaSession.playbackState='paused';save()});audio.addEventListener('ended',()=>{position=duration();update();save()});
-async function play(){if(!loaded){$('file').click();return}try{await audio.play()}catch(e){$('status').textContent='Playback could not start. Tap Play again or reimport the MP3.'}}
-$('play').onclick=()=>audio.paused?play():audio.pause();$('seek').oninput=e=>seek(e.target.value);$('back').onclick=()=>seek(position-15);$('forward').onclick=()=>seek(position+30);$('prev').onclick=()=>{const i=chapterIndex(position);const c=book.chapters[i];seek(c&&position-c.at>3?c.at:book.chapters[Math.max(0,i-1)]?.at??0)};$('next').onclick=()=>seek(book.chapters[chapterIndex(position)+1]?.at??duration());$('resume').onclick=()=>seek(10204);
-for(const opt of $('speed').options)opt.textContent=Number(opt.value)+'× speed';$('speed').value=String(state.speed);if(!$('speed').value)$('speed').value=state.speed===.5?'.5':state.speed===.75?'.75':'1';$('speed').onchange=()=>{audio.playbackRate=Number($('speed').value);update();save()};
-function clearSleep(){sleepEnd=0;sleepChapterEnd=0;$('sleep').value='0';$('timerText').textContent='Sleep timer finished.'}
-$('sleep').onchange=()=>{const v=$('sleep').value;sleepEnd=0;sleepChapterEnd=0;if(v==='chapter'){sleepChapterEnd=chapterEnd(chapterIndex(position));$('timerText').textContent='Pauses at the end of this chapter.'}else if(Number(v)){sleepEnd=Date.now()+Number(v)*60000;$('timerText').textContent='Sleep timer running.'}else $('timerText').textContent=''};setInterval(()=>{if(sleepEnd){const left=sleepEnd-Date.now();if(left<=0){audio.pause();clearSleep()}else $('timerText').textContent='Sleep timer: '+fmt(Math.ceil(left/1000))}},1000);
-function mediaMetadata(){if('mediaSession'in navigator&&'MediaMetadata'in window)try{navigator.mediaSession.metadata=new MediaMetadata({title:book.title,artist:book.author,album:book.chapters[chapterIndex(position)]?.name||'Opening'})}catch(e){}}
-if('mediaSession'in navigator){for(const [action,fn] of Object.entries({play,pause:()=>audio.pause(),seekbackward:()=>seek(position-15),seekforward:()=>seek(position+30),seekto:e=>seek(e.seekTime),previoustrack:()=>$('prev').click(),nexttrack:()=>$('next').click()})){try{navigator.mediaSession.setActionHandler(action,fn)}catch(e){}}}
-$('saveBook').onclick=()=>{try{const chapters=parse($('editChapters').value),d=seconds($('editDuration').value);if(!Number.isFinite(d)||d<=chapters.at(-1).at)throw Error('Total duration must be later than the final chapter.');const title=$('editTitle').value.trim();if(!title)throw Error('Please enter a title.');if(title!==book.title&&confirm('Start the new book at 0:00?'))seek(0);book={title,author:$('editAuthor').value.trim(),duration:d,chapters};build();save()}catch(e){alert(e.message)}};$('resetBook').onclick=()=>{if(confirm('Restore Common Goal title, chapters and suggested resume position?')){book=defaults;seek(10204);build();save()}};$('clearAudio').onclick=async()=>{if(!confirm('Remove the local audio copy? Your chapter list and progress will stay.'))return;++loadingId;audio.pause();loaded=false;audio.removeAttribute('src');audio.load();if(url)URL.revokeObjectURL(url);url='';try{await dbPut(null);$('status').textContent='Saved audio removed.'}catch(e){$('status').textContent='Could not confirm that saved audio was removed.'}state.fileKey='';$('import').textContent='Import your MP3';save();build()};
-window.addEventListener('pagehide',save);document.addEventListener('visibilitychange',()=>{if(document.hidden)save()});build();(async()=>{const id=loadingId;try{const f=await dbGet();if(f?.blob&&id===loadingId){if(state.fileKey&&state.fileKey!==f.key){$('status').textContent='Please reimport your current MP3.';return}attach(f.blob,f.name);$('status').textContent='Restored saved audio: '+f.name}}catch(e){$('status').textContent='Select your MP3 to begin. Offline audio storage may be unavailable.'}})();if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('./sw.js').catch(()=>{});
-</script></body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#191513">
+  <meta name="description" content="A personal audiobook player with chapter navigation and saved listening progress.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Chapter">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Chapter · Audiobook player</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6v14M4 4h4a4 4 0 0 1 4 2.5A4 4 0 0 1 16 4h4v14h-4a5 5 0 0 0-4 2 5 5 0 0 0-4-2H4z"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V3m-4 4 4-4 4 4M5 15v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/></symbol>
+    <symbol id="i-headphones" viewBox="0 0 24 24"><path d="M3 14v-2a9 9 0 0 1 18 0v2M3 14h3a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zm18 0h-3a2 2 0 0 0-2 2v2a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2z"/></symbol>
+    <symbol id="i-prev" viewBox="0 0 24 24"><path d="M5.5 5v14M18.5 5l-10 7 10 7z"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><path d="M18.5 5v14M5.5 5l10 7-10 7z"/></symbol>
+    <symbol id="i-rewind" viewBox="0 0 24 24"><path d="M7 4 3.5 8 8 9M4 8a8.8 8.8 0 1 1 .9 10"/></symbol>
+    <symbol id="i-forward" viewBox="0 0 24 24"><path d="m17 4 3.5 4L16 9m4-1a8.8 8.8 0 1 0-.9 10"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M8.1 4.2a1.25 1.25 0 0 0-1.85 1.1v13.4a1.25 1.25 0 0 0 1.85 1.1l11-6.7a1.25 1.25 0 0 0 0-2.2z"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M6.5 5h3.4v14H6.5zm7.6 0h3.4v14h-3.4z"/></symbol>
+    <symbol id="i-speed" viewBox="0 0 24 24"><path d="M4.4 18a9 9 0 1 1 15.2 0H4.4zM12 14l4-4"/><circle cx="12" cy="14" r="1"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19.8 14.5a8 8 0 0 1-10.3-10A8.5 8.5 0 1 0 19.8 14.5z"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></symbol>
+    <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1z"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M8 21H6V3h8l4 4v5m-4-9v4h4m-1 8v4a2 2 0 1 1-2-2h2m0-2 4-1"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="M5 6h14M5 12h14M5 18h14M9 4v4m6 2v4m-5 2v4"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 5h12M8 12h12M8 19h12M4 5h.01M4 12h.01M4 19h.01"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol>
+  </svg>
+
+  <div class="shell">
+    <a class="skip-link" href="#main">Skip to audiobook</a>
+    <header class="site-header">
+      <div class="brand"><span class="brand-mark"><svg class="icon" aria-hidden="true"><use href="#i-book"></use></svg></span><span>Chapter</span></div>
+      <button class="button header-import" id="importTop" type="button">
+        <svg class="icon" aria-hidden="true"><use href="#i-upload"></use></svg>
+        <span data-import-label>Add audio</span>
+      </button>
+    </header>
+
+    <main id="main" class="workspace" tabindex="-1">
+      <section class="card player" id="player" aria-labelledby="title">
+        <div class="book">
+          <div class="cover">
+            <img data-preset-art src="cover.webp" width="640" height="800" alt="">
+            <span class="cover-fallback" aria-hidden="true"><svg class="icon"><use href="#i-book"></use></svg></span>
+          </div>
+          <div class="book-details">
+            <p class="label book-label"><svg class="icon" aria-hidden="true"><use href="#i-headphones"></use></svg>Audiobook</p>
+            <h1 id="title" tabindex="-1">Common Goal</h1>
+            <p id="author" class="author">Rachel Reid</p>
+            <div class="now-playing">
+              <span class="chapter-indicator" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span id="currentChapter">Chapter 9</span>
+              <span id="currentChapterNumber" class="chapter-position">09 / 24</span>
+            </div>
+            <p class="next-chapter" id="nextChapter">Next · Chapter 10</p>
+          </div>
+        </div>
+
+        <div class="transport">
+          <label class="sr-only" for="seek">Playback position</label>
+          <input id="seek" class="scrubber" type="range" min="0" max="36957" step="1" value="10204">
+          <div class="timestamps"><span id="elapsed">2:50:04</span><span id="total">10:15:57</span></div>
+
+          <div class="controls" role="group" aria-label="Playback controls">
+            <button class="transport-button skip-chapter" id="prev" type="button" aria-label="Previous chapter" title="Previous chapter"><svg class="icon" aria-hidden="true"><use href="#i-prev"></use></svg></button>
+            <button class="transport-button skip-seconds" id="back" type="button" aria-label="Rewind 15 seconds" title="Rewind 15 seconds"><svg class="icon" aria-hidden="true"><use href="#i-rewind"></use></svg><span aria-hidden="true">15</span></button>
+            <button class="transport-button play-button" id="play" type="button" aria-label="Play">
+              <svg class="icon play-icon" aria-hidden="true"><use href="#i-play"></use></svg>
+              <svg class="icon pause-icon" aria-hidden="true"><use href="#i-pause"></use></svg>
+            </button>
+            <button class="transport-button skip-seconds" id="forward" type="button" aria-label="Forward 30 seconds" title="Forward 30 seconds"><svg class="icon" aria-hidden="true"><use href="#i-forward"></use></svg><span aria-hidden="true">30</span></button>
+            <button class="transport-button skip-chapter" id="next" type="button" aria-label="Next chapter" title="Next chapter"><svg class="icon" aria-hidden="true"><use href="#i-next"></use></svg></button>
+          </div>
+
+          <div class="playback-options">
+            <div class="select-wrap">
+              <svg class="icon" aria-hidden="true"><use href="#i-speed"></use></svg>
+              <label class="sr-only" for="speed">Playback speed</label>
+              <select id="speed">
+                <option value="0.5">0.5× speed</option>
+                <option value="0.75">0.75× speed</option>
+                <option value="1" selected>1× speed</option>
+                <option value="1.25">1.25× speed</option>
+                <option value="1.5">1.5× speed</option>
+                <option value="1.75">1.75× speed</option>
+                <option value="2">2× speed</option>
+                <option value="2.5">2.5× speed</option>
+                <option value="3">3× speed</option>
+              </select>
+              <svg class="icon select-chevron" aria-hidden="true"><use href="#i-chevron"></use></svg>
+            </div>
+            <div class="select-wrap">
+              <svg class="icon" aria-hidden="true"><use href="#i-moon"></use></svg>
+              <label class="sr-only" for="sleep">Sleep timer</label>
+              <select id="sleep">
+                <option value="0">Sleep timer</option>
+                <option value="5">5 minutes</option>
+                <option value="15">15 minutes</option>
+                <option value="30">30 minutes</option>
+                <option value="45">45 minutes</option>
+                <option value="60">60 minutes</option>
+                <option value="chapter">End of chapter</option>
+              </select>
+              <svg class="icon select-chevron" aria-hidden="true"><use href="#i-chevron"></use></svg>
+            </div>
+          </div>
+          <p id="timerText" class="timer-text"></p>
+          <p id="timerAnnouncement" class="sr-only" role="status"></p>
+        </div>
+      </section>
+
+      <section class="card progress-card" aria-label="Listening progress">
+        <div class="progress-stat">
+          <div class="stat-label"><span>Book progress</span><strong id="percent">27.6%</strong></div>
+          <progress id="progress" aria-label="Book progress" max="100" value="27.6"></progress>
+        </div>
+        <div class="progress-stat">
+          <div class="stat-label"><span>Chapter progress</span><strong id="chapterPercent">0%</strong></div>
+          <progress id="chapterProgress" aria-label="Chapter progress" max="100" value="0"></progress>
+        </div>
+        <div class="remaining-stat"><span>Listening time left</span><strong id="remaining">7h 25m</strong></div>
+      </section>
+
+      <section class="card audio-panel" id="audioPanel" aria-labelledby="audioHeading">
+        <div class="audio-top">
+          <div class="audio-details">
+            <span class="item-icon"><svg class="icon" aria-hidden="true"><use href="#i-file"></use></svg></span>
+            <div class="audio-labels"><h2 id="audioHeading">Audio file</h2><p id="sourceName">No audio selected</p></div>
+          </div>
+          <button class="button accent-button" id="import" type="button"><svg class="icon" aria-hidden="true"><use href="#i-upload"></use></svg><span data-import-label>Choose audio</span></button>
+        </div>
+        <p id="status" class="quiet-copy" role="status"></p>
+        <p id="notice" class="quiet-copy">Your audio and progress stay in this browser.</p>
+      </section>
+
+      <aside id="chaptersView" class="chapter-column" aria-labelledby="chaptersHeading">
+        <section class="card chapter-card" aria-labelledby="chaptersHeading">
+          <div class="chapter-header">
+            <div><h2 id="chaptersHeading" tabindex="-1">Chapters</h2><p id="chapterCount">24 sections</p></div>
+            <button class="button current-button" id="activeChapterJump" type="button"><svg class="icon" aria-hidden="true"><use href="#i-pin"></use></svg><span>Find current</span></button>
+          </div>
+          <div class="chapter-table-label" aria-hidden="true"><span>Chapter</span><span>Start</span><span>Length</span></div>
+          <ol class="chapter-list" id="chapterList" role="list"></ol>
+        </section>
+      </aside>
+
+      <section class="card bookmark" id="bookmark" aria-labelledby="bookmarkHeading">
+        <div class="bookmark-top">
+          <span class="item-icon"><svg class="icon" aria-hidden="true"><use href="#i-bookmark"></use></svg></span>
+          <div class="bookmark-details"><h2 id="bookmarkHeading">Bookmark</h2><p id="bookmarkText" role="status">Save a spot to revisit later.</p></div>
+          <button class="button" id="bookmarkSave" type="button"><span data-bookmark-label>Save spot</span></button>
+        </div>
+        <div class="bookmark-actions">
+          <button class="text-button" id="bookmarkJump" type="button" hidden>Go to bookmark <svg class="icon" aria-hidden="true"><use href="#i-arrow"></use></svg></button>
+          <button class="text-button" id="bookmarkRemove" type="button" hidden>Remove</button>
+        </div>
+      </section>
+
+      <details class="card settings" id="settings">
+        <summary><svg class="icon" aria-hidden="true"><use href="#i-settings"></use></svg><span>Book settings</span><svg class="icon settings-chevron" aria-hidden="true"><use href="#i-chevron"></use></svg></summary>
+        <div class="settings-body">
+          <div class="form-grid">
+            <label>Title <input id="editTitle" type="text" maxlength="200"></label>
+            <label>Author <input id="editAuthor" type="text" maxlength="200"></label>
+            <label>Total duration <input id="editDuration" type="text" placeholder="HH:MM:SS"></label>
+          </div>
+          <label for="editChapters">Chapter timestamps</label>
+          <p id="chapterFormat" class="quiet-copy">Use one timestamp and chapter name per line, such as 0:16 Chapter 1.</p>
+          <textarea id="editChapters" aria-describedby="chapterFormat" spellcheck="false"></textarea>
+          <p id="formMessage" role="status" class="quiet-copy"></p>
+          <div class="settings-actions">
+            <button class="button accent-button" id="saveBook" type="button">Save book details</button>
+            <button class="button" id="resume" type="button">Go to Chapter 9</button>
+            <button class="button" id="resetBook" type="button">Restore Common Goal</button>
+            <button class="button" id="clearAudio" type="button">Remove saved audio</button>
+          </div>
+        </div>
+      </details>
+
+      <audio id="audio" preload="metadata"></audio>
+      <input id="file" type="file" accept="audio/*,.mp3,.m4a,.m4b,.wav,.aac,.ogg,.flac" hidden>
+      <noscript><p>Enable JavaScript to use the audiobook player.</p></noscript>
+    </main>
+    <nav class="phone-nav" id="phoneNav" aria-label="App navigation">
+      <button type="button" data-phone-target="listen" aria-current="page" aria-controls="player">
+        <svg class="icon" aria-hidden="true"><use href="#i-headphones"></use></svg><span>Listen</span>
+      </button>
+      <button type="button" data-phone-target="chapters" aria-controls="chaptersView">
+        <svg class="icon" aria-hidden="true"><use href="#i-list"></use></svg><span>Chapters</span>
+      </button>
+      <button type="button" data-phone-target="settings" aria-controls="settings">
+        <svg class="icon" aria-hidden="true"><use href="#i-settings"></use></svg><span>Settings</span>
+      </button>
+    </nav>
+  </div>
+</body>
+</html>

@@ -1,13 +1,29 @@
-# Chapter — personal audiobook player
+# Chapter
 
-A single-book, local-first audiobook player. Common Goal by Rachel Reid is preconfigured with all 23 chapters and the epilogue from the supplied screenshot. The suggested starting position is 2:50:04 (Chapter 9). No audio or copyrighted cover art is included.
+Chapter is a browser-based audiobook player for one local audio file at a time. It comes with 23 chapters and the epilogue of *Common Goal* by Rachel Reid, with a suggested starting point of 2:50:04. Bring a copy of the audio file to start listening.
 
-## Install on iPhone
-1. Extract this ZIP and publish the files in its root directory to an HTTPS static host (for example, GitHub Pages). No backend or dependencies are needed. Keep the HTML, manifest, service worker and icons together.
-2. Open the published URL in Safari. Tap Share, then Add to Home Screen, and confirm. Open the installed app while online at least once.
-3. Tap Import your MP3 and choose your downloaded audio from Files. Wait for the saved-on-device confirmation. Tap Play. Chapter markers assume the same edition/audio timing as the screenshot.
+## Start listening
 
-The app shell is cached by the service worker and the audio is stored in IndexedDB on the device. Progress is stored in localStorage. The first MP3 import and app installation should be done in the installed app's own storage context. Browser/OS storage quotas, eviction, private browsing, and iOS background suspension can affect persistence, lock-screen controls, and sleep timers. Keep the original MP3 in Files. Audio is never sent to a server by this app. A static website host serves the app files only.
+1. Open Chapter and choose the audiobook file that matches your chapter timestamps.
+2. Use **Listen** to play, seek, change speed, or set a sleep timer. Tap **Chapters** to jump to a section or find your current spot.
+3. Save a bookmark to return to a specific passage. Chapter also saves your latest listening position automatically.
+
+Chapter uses browser storage for the audio, book details, and listening position. Your audio stays on your device. Keep your source file so you can import it again after clearing browser storage or switching browsers or devices.
+
+## Listen offline on iPhone
+
+Open the published player in Safari. Choose **Share → Add to Home Screen**, turn on **Open as Web App**, then tap **Add**. Launch Chapter from its Home Screen icon while online. Import your audio from inside the app and wait for the saved-on-device confirmation before going offline. An existing installation can reopen online to pick up updates. iOS can suspend web apps in the background, which can affect sleep timers and lock-screen controls. [Apple’s Home Screen setup guide](https://support.apple.com/en-az/guide/iphone/iphea86e5236/26/ios/26)
 
 ## Use another book
-Expand Edit book or chapter timestamps, enter a title, author, duration, and one timestamp and chapter name per line. Save the book details, then replace the MP3. This version stores one book at a time. There is no cross-device sync. For a local preview, open index.html in a desktop browser; installation and reliable offline caching require HTTPS.
+
+Open **Settings** and enter the title, author, total duration, and chapter timestamps. Use one line per chapter with a timestamp and a name, such as `12:30 Chapter 2`. Chapter times must be in increasing order and earlier than the full duration. Save the details and import the matching audio file.
+
+## Preview locally
+
+From the repository root, run:
+
+```sh
+python3 -m http.server 8000
+```
+
+Open [Chapter on localhost](http://localhost:8000/chapter-audiobook-player/). Use localhost for development and HTTPS for public hosting so the browser can install the service worker. Increase the cache version in `sw.js` when changing the files in the offline app shell.
