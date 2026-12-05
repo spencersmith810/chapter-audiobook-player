@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-view="library">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#191513">
-  <meta name="description" content="A personal audiobook player with chapter navigation and saved listening progress.">
+  <meta name="description" content="A personal audiobook library with offline listening and saved progress.">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Chapter">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -13,11 +13,15 @@
   <link rel="icon" href="icon-192.png">
   <link rel="apple-touch-icon" href="icon-192.png">
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="library.css">
+  <script defer src="library.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
   <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6v14M4 4h4a4 4 0 0 1 4 2.5A4 4 0 0 1 16 4h4v14h-4a5 5 0 0 0-4 2 5 5 0 0 0-4-2H4z"/></symbol>
+    <symbol id="i-shelf" viewBox="0 0 24 24"><path d="M3 20h18M5 5h4v12H5zM9 7h4v10H9zM14 6l3.8-1 3.1 11.6-3.8 1z"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
     <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V3m-4 4 4-4 4 4M5 15v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/></symbol>
     <symbol id="i-headphones" viewBox="0 0 24 24"><path d="M3 14v-2a9 9 0 0 1 18 0v2M3 14h3a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zm18 0h-3a2 2 0 0 0-2 2v2a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2z"/></symbol>
     <symbol id="i-prev" viewBox="0 0 24 24"><path d="M5.5 5v14M18.5 5l-10 7 10 7z"/></symbol>
@@ -38,20 +42,56 @@
   </svg>
 
   <div class="shell">
-    <a class="skip-link" href="#main">Skip to audiobook</a>
+    <a class="skip-link" href="#main">Skip to content</a>
     <header class="site-header">
       <div class="brand"><span class="brand-mark"><svg class="icon" aria-hidden="true"><use href="#i-book"></use></svg></span><span>Chapter</span></div>
-      <button class="button header-import" id="importTop" type="button">
-        <svg class="icon" aria-hidden="true"><use href="#i-upload"></use></svg>
-        <span data-import-label>Add audio</span>
-      </button>
+      <div class="header-actions">
+        <button class="button" id="returnToLibrary" type="button">
+          <svg class="icon" aria-hidden="true"><use href="#i-shelf"></use></svg><span>Library</span>
+        </button>
+        <button class="button header-import" id="importTop" type="button">
+          <svg class="icon" aria-hidden="true"><use href="#i-upload"></use></svg>
+          <span data-import-label>Add audio</span>
+        </button>
+      </div>
     </header>
 
-    <main id="main" class="workspace" tabindex="-1">
+    <main id="main" class="workspace" tabindex="-1" data-phone-view="library">
+
+      <section class="library-view" id="libraryView" aria-labelledby="libraryHeading">
+        <div class="library-header">
+          <div>
+            <h1 id="libraryHeading" tabindex="-1">Bookshelf</h1>
+            <p id="libraryCount" class="library-count"></p>
+          </div>
+          <button class="button accent-button" id="addBook" type="button" disabled>
+            <svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg><span>Add book</span>
+          </button>
+        </div>
+
+        <div class="shelf-cabinet">
+          <div class="bookshelf" id="bookshelf" role="group" aria-label="Audiobooks"></div>
+        </div>
+        <p id="libraryStatus" class="quiet-copy library-status" role="status"></p>
+
+        <button class="continue-book" id="continueBook" type="button" hidden>
+          <span class="continue-cover">
+            <svg class="icon" aria-hidden="true"><use href="#i-headphones"></use></svg>
+            <img id="continueBookCover" alt="" hidden>
+          </span>
+          <span class="continue-info">
+            <span class="continue-label">Continue listening</span>
+            <strong id="continueBookTitle"></strong>
+            <span id="continueBookPosition" class="continue-position"></span>
+          </span>
+          <svg class="icon continue-arrow" aria-hidden="true"><use href="#i-arrow"></use></svg>
+        </button>
+      </section>
+
       <section class="card player" id="player" aria-labelledby="title">
         <div class="book">
           <div class="cover">
-            <img data-preset-art src="cover.webp" width="640" height="800" alt="">
+            <img data-preset-art src="cover.webp" width="540" height="813" alt="">
             <span class="cover-fallback" aria-hidden="true"><svg class="icon"><use href="#i-book"></use></svg></span>
           </div>
           <div class="book-details">
@@ -70,7 +110,11 @@
         <div class="transport">
           <label class="sr-only" for="seek">Playback position</label>
           <input id="seek" class="scrubber" type="range" min="0" max="36957" step="1" value="10204">
-          <div class="timestamps"><span id="elapsed">2:50:04</span><span id="total">10:15:57</span></div>
+          <div class="timestamps">
+            <span id="elapsed">2:50:04</span>
+            <span id="remaining">7h 25m left</span>
+            <span id="total">10:15:57</span>
+          </div>
 
           <div class="controls" role="group" aria-label="Playback controls">
             <button class="transport-button skip-chapter" id="prev" type="button" aria-label="Previous chapter" title="Previous chapter"><svg class="icon" aria-hidden="true"><use href="#i-prev"></use></svg></button>
@@ -120,18 +164,6 @@
         </div>
       </section>
 
-      <section class="card progress-card" aria-label="Listening progress">
-        <div class="progress-stat">
-          <div class="stat-label"><span>Book progress</span><strong id="percent">27.6%</strong></div>
-          <progress id="progress" aria-label="Book progress" max="100" value="27.6"></progress>
-        </div>
-        <div class="progress-stat">
-          <div class="stat-label"><span>Chapter progress</span><strong id="chapterPercent">0%</strong></div>
-          <progress id="chapterProgress" aria-label="Chapter progress" max="100" value="0"></progress>
-        </div>
-        <div class="remaining-stat"><span>Listening time left</span><strong id="remaining">7h 25m</strong></div>
-      </section>
-
       <section class="card audio-panel" id="audioPanel" aria-labelledby="audioHeading">
         <div class="audio-top">
           <div class="audio-details">
@@ -141,7 +173,7 @@
           <button class="button accent-button" id="import" type="button"><svg class="icon" aria-hidden="true"><use href="#i-upload"></use></svg><span data-import-label>Choose audio</span></button>
         </div>
         <p id="status" class="quiet-copy" role="status"></p>
-        <p id="notice" class="quiet-copy">Your audio and progress stay in this browser.</p>
+        <p id="notice" class="quiet-copy">Your audio and progress stay on this device.</p>
       </section>
 
       <aside id="chaptersView" class="chapter-column" aria-labelledby="chaptersHeading">
@@ -184,6 +216,7 @@
             <button class="button" id="resume" type="button">Go to Chapter 9</button>
             <button class="button" id="resetBook" type="button">Restore Common Goal</button>
             <button class="button" id="clearAudio" type="button">Remove saved audio</button>
+            <button class="button" id="removeBook" type="button" hidden>Remove book from library</button>
           </div>
         </div>
       </details>
@@ -192,8 +225,36 @@
       <input id="file" type="file" accept="audio/*,.mp3,.m4a,.m4b,.wav,.aac,.ogg,.flac" hidden>
       <noscript><p>Enable JavaScript to use the audiobook player.</p></noscript>
     </main>
+    <dialog class="add-book-dialog" id="addBookDialog" aria-labelledby="addBookHeading">
+      <form id="addBookForm">
+        <h2 id="addBookHeading">Add a book</h2>
+        <p class="add-book-intro">Choose an audio file. Chapter saves a copy on this device for offline listening.</p>
+        <div class="add-book-fields">
+          <label for="newBookAudio">Audiobook file</label>
+          <input id="newBookAudio" type="file" accept="audio/*,.mp3,.m4a,.m4b,.wav,.aac,.ogg,.flac" required>
+
+          <label for="newBookTitle">Title <span>(optional)</span></label>
+          <input id="newBookTitle" type="text" maxlength="200" placeholder="Use the audio filename">
+
+          <label for="newBookAuthor">Author <span>(optional)</span></label>
+          <input id="newBookAuthor" type="text" maxlength="200">
+
+          <label for="newBookCover">Cover image <span>(optional)</span></label>
+          <input id="newBookCover" type="file" accept="image/jpeg,image/png,image/webp">
+        </div>
+        <p id="addBookMessage" class="add-book-message" role="status"></p>
+        <div class="add-book-actions">
+          <button class="button" id="cancelAddBook" type="button">Cancel</button>
+          <button class="button accent-button" id="confirmAddBook" type="submit">Add to library</button>
+        </div>
+      </form>
+    </dialog>
+
     <nav class="phone-nav" id="phoneNav" aria-label="App navigation">
-      <button type="button" data-phone-target="listen" aria-current="page" aria-controls="player">
+      <button type="button" data-phone-target="library" aria-current="page" aria-controls="libraryView">
+        <svg class="icon" aria-hidden="true"><use href="#i-shelf"></use></svg><span>Library</span>
+      </button>
+      <button type="button" data-phone-target="listen" aria-controls="player">
         <svg class="icon" aria-hidden="true"><use href="#i-headphones"></use></svg><span>Listen</span>
       </button>
       <button type="button" data-phone-target="chapters" aria-controls="chaptersView">

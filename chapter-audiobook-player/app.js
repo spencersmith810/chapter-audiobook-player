@@ -2,6 +2,12 @@
 
 const byId = (id) => document.getElementById(id);
 const audio = byId('audio');
+const libraryStore = window.chapterLibrary;
+const originalId = libraryStore.originalId;
+const coverImage = document.querySelector('[data-preset-art]');
+const presetCover = coverImage.getAttribute('src');
+const coverUrls = new Map();
+const activeBookKey = 'chapter-active-book-v1';
 const speed = byId('speed');
 const sleep = byId('sleep');
 const scrubber = byId('seek');
@@ -10,6 +16,7 @@ const chapterList = byId('chapterList');
 const phoneLayout = matchMedia('(max-width: 770px), (max-width: 1000px) and (pointer: coarse)');
 const phoneNavButtons = [...byId('phoneNav').querySelectorAll('[data-phone-target]')];
 const phoneViewHeadings = {
+  library: byId('libraryHeading'),
   listen: byId('title'),
   chapters: byId('chaptersHeading'),
   settings: byId('settings').querySelector('summary'),
@@ -53,25 +60,26 @@ const preset = {
 9:42:59 Epilogue`),
 };
 
-const saved = readProgress();
-let book = isValidBook(saved.book) ? saved.book : preset;
-let position = Number.isFinite(saved.position) ? Math.max(0, saved.position) : presetPosition;
-let bookmark = Number.isFinite(saved.bookmark) && saved.bookmark >= 0 ? saved.bookmark : null;
-let fileKey = typeof saved.fileKey === 'string' ? saved.fileKey : '';
+const originalEntry = { id: originalId, book: preset, cover: null };
+let addedBooks = [];
+let activeEntry = originalEntry;
+let libraryReady = false;
+let openingBook = false;
+let addingBook = false;
+let removingBook = false;
+let book, position, bookmark, fileKey;
 let activeIndex = -2;
 let chapterRows = [];
 let source = null;
 let operation = 0;
 let cancelProbe = null;
 let removingAudio = false;
-let databasePromise;
 let timer = null;
 let timerWakeup;
 let storageWarning = '';
 let lastSaveTime = 0;
 
-speed.value = [...speed.options].find((option) => Number(option.value) === Number(saved.speed))?.value ?? '1';
-audio.playbackRate = Number(speed.value);
+loadProgress(originalEntry);
 
 function parseTime(text) {
   if (!/^\d+(?::[0-5]\d){1,2}$/.test(text)) return NaN;
@@ -108,17 +116,32 @@ function isValidBook(value) {
     ));
 }
 
-function readProgress() {
+function progressKey(id) {
+  return id === originalId ? storageKey : `${storageKey}:${id}`;
+}
+
+function readProgress(entry) {
   try {
-    return JSON.parse(localStorage.getItem(storageKey)) ?? {};
+    return JSON.parse(localStorage.getItem(progressKey(entry.id))) ?? {};
   } catch {
     return {};
   }
 }
 
+function loadProgress(entry) {
+  const saved = readProgress(entry);
+  book = isValidBook(saved.book) ? saved.book : entry.book;
+  position = Number.isFinite(saved.position) ? Math.max(0, saved.position)
+    : entry.id === originalId && sameBook(book, preset) ? presetPosition : 0;
+  bookmark = Number.isFinite(saved.bookmark) && saved.bookmark >= 0 ? saved.bookmark : null;
+  fileKey = typeof saved.fileKey === 'string' ? saved.fileKey : '';
+  speed.value = [...speed.options].find((option) => Number(option.value) === Number(saved.speed))?.value ?? '1';
+  audio.playbackRate = Number(speed.value);
+}
+
 function saveProgress() {
   try {
-    localStorage.setItem(storageKey, JSON.stringify({
+    localStorage.setItem(progressKey(activeEntry.id), JSON.stringify({
       book, position, speed: Number(speed.value), fileKey, bookmark,
     }));
   } catch {
@@ -174,10 +197,7 @@ function updateProgress() {
   const total = duration();
   const elapsed = Math.min(position, total);
   const index = chapterIndexAt(elapsed);
-  const start = book.chapters[index]?.at ?? 0;
-  const end = chapterEnd(index);
   const bookPercent = elapsed / total * 100;
-  const sectionPercent = end > start ? Math.min(100, (elapsed - start) / (end - start) * 100) : 0;
 
   scrubber.max = total;
   scrubber.value = elapsed;
@@ -185,13 +205,13 @@ function updateProgress() {
   byId('elapsed').textContent = formatTime(elapsed);
   byId('total').textContent = formatTime(total);
   scrubber.setAttribute('aria-valuetext', `${formatTime(elapsed)} of ${formatTime(total)}`);
-  byId('percent').textContent = `${bookPercent.toFixed(1)}%`;
-  byId('progress').max = 100;
-  byId('progress').value = bookPercent;
-  byId('chapterPercent').textContent = `${Math.round(sectionPercent)}%`;
-  byId('chapterProgress').max = 100;
-  byId('chapterProgress').value = sectionPercent;
-  byId('remaining').textContent = formatRemaining((total - elapsed) / Number(speed.value));
+  const remaining = (total - elapsed) / Number(speed.value);
+  byId('remaining').textContent = `${formatRemaining(remaining)} left`;
+  if (document.documentElement.dataset.view === 'library' && source?.ready) {
+    const resumeLabel = `Resume at ${formatTime(elapsed)}`;
+    const continuePosition = byId('continueBookPosition');
+    if (continuePosition.textContent !== resumeLabel) continuePosition.textContent = resumeLabel;
+  }
   byId('prev').disabled = elapsed <= 0;
   byId('back').disabled = elapsed <= 0;
   byId('next').disabled = elapsed >= total;
@@ -267,8 +287,17 @@ function centerCurrentChapter() {
   });
 }
 
+function bookArt(entry, details = entry.book) {
+  if (!entry.cover) return sameBook(details, preset) ? presetCover : '';
+  if (!coverUrls.has(entry.id)) coverUrls.set(entry.id, URL.createObjectURL(entry.cover));
+  return coverUrls.get(entry.id);
+}
+
 function renderBook() {
-  byId('player').classList.toggle('is-custom-book', !sameBook(book, preset));
+  const artwork = bookArt(activeEntry, book);
+  byId('player').classList.toggle('no-cover', !artwork);
+  if (artwork) coverImage.setAttribute('src', artwork);
+  else coverImage.removeAttribute('src');
   byId('title').textContent = book.title;
   byId('author').textContent = book.author;
   byId('author').hidden = !book.author;
@@ -285,7 +314,9 @@ function renderBook() {
 
 function updatePresetButton() {
   const button = byId('resume');
-  if (button) button.hidden = !isPresetBook() || duration() <= presetPosition;
+  button.hidden = activeEntry.id !== originalId || !isPresetBook() || duration() <= presetPosition;
+  byId('resetBook').hidden = activeEntry.id !== originalId;
+  byId('removeBook').hidden = activeEntry.id === originalId;
 }
 
 function updateNotice() {
@@ -330,49 +361,6 @@ function nextChapter() {
   seek(book.chapters[chapterIndexAt(position) + 1]?.at ?? duration());
 }
 
-function database() {
-  if (!databasePromise) {
-    databasePromise = new Promise((resolve, reject) => {
-      const request = indexedDB.open('chapter-audio', 1);
-      request.onupgradeneeded = () => request.result.createObjectStore('files');
-      request.onsuccess = () => {
-        request.result.onversionchange = () => {
-          request.result.close();
-          databasePromise = undefined;
-        };
-        resolve(request.result);
-      };
-      request.onerror = () => reject(request.error);
-      request.onblocked = () => reject(new Error('Audio storage is blocked.'));
-    }).catch((error) => {
-      databasePromise = undefined;
-      throw error;
-    });
-  }
-  return databasePromise;
-}
-
-async function getStoredFile() {
-  const db = await database();
-  return new Promise((resolve, reject) => {
-    const request = db.transaction('files').objectStore('files').get('current');
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-}
-
-async function writeStoredFile(value) {
-  const db = await database();
-  return new Promise((resolve, reject) => {
-    const transaction = db.transaction('files', 'readwrite');
-    const files = transaction.objectStore('files');
-    if (value) files.put(value, 'current');
-    else files.delete('current');
-    transaction.oncomplete = resolve;
-    transaction.onabort = () => reject(transaction.error);
-  });
-}
-
 function setStatus(message) {
   byId('status').textContent = message;
 }
@@ -389,34 +377,40 @@ function updateSourceControls() {
   }
 }
 
-function checkAudio(url) {
+function checkAudio(url, cancelOnSwitch = true) {
   return new Promise((resolve, reject) => {
     const probe = document.createElement('audio');
     probe.preload = 'metadata';
-    function finish(error) {
+    function finish(error, duration) {
       clearTimeout(timeout);
-      cancelProbe = null;
+      if (cancelOnSwitch) cancelProbe = null;
       probe.onloadedmetadata = null;
       probe.onerror = null;
       probe.removeAttribute('src');
       probe.load();
       if (error) reject(error);
-      else resolve();
+      else resolve(duration);
     }
     const timeout = setTimeout(() => finish(new Error('Audio metadata took too long to load.')), 20000);
-    cancelProbe = () => finish(new Error('Audio import was canceled.'));
-    probe.onloadedmetadata = () => finish(Number.isFinite(probe.duration) && probe.duration > 0
-      ? null
-      : new Error('This file has no playable duration.'));
+    if (cancelOnSwitch) cancelProbe = () => finish(new Error('Audio import was canceled.'));
+    probe.onloadedmetadata = () => {
+      if (Number.isFinite(probe.duration) && probe.duration > 0) finish(null, probe.duration);
+      else finish(new Error('This file has no playable duration.'));
+    };
     probe.onerror = () => finish(new Error('The browser could not read this audio file.'));
     probe.src = url;
     probe.load();
   });
 }
 
+function audioRecord(file) {
+  return { blob: file, name: file.name, key: `${file.name}|${file.size}|${file.lastModified}` };
+}
+
 async function importAudio(file) {
-  if (!file || removingAudio) return;
-  const key = `${file.name}|${file.size}|${file.lastModified}`;
+  if (!file || removingAudio || removingBook) return;
+  const record = audioRecord(file);
+  const { key } = record;
   if (fileKey && fileKey !== key && !window.confirm('Replace the audio file and keep this book’s chapter list and listening position?')) return;
 
   const id = ++operation;
@@ -438,14 +432,14 @@ async function importAudio(file) {
     URL.revokeObjectURL(url);
     return;
   }
-  attachAudio({ blob: file, name: file.name, key }, url, id, true);
+  attachAudio(record, url, id, true);
 }
 
 function attachAudio(record, url, id, persist, message) {
   audio.pause();
   const fallback = source?.ready ? source : source?.fallback;
   if (source && source !== fallback) URL.revokeObjectURL(source.url);
-  source = { record, url, id, persist, message, fallback, ready: false };
+  source = { bookId: activeEntry.id, record, url, id, persist, message, fallback, ready: false };
   if (timer) clearTimer('Sleep timer canceled when audio changed.');
   setStatus(`Opening ${record.name}…`);
   audio.src = url;
@@ -481,12 +475,14 @@ async function onAudioReady() {
 
   if (!track.persist || removingAudio) {
     if (track.id === operation) setStatus(track.message ?? 'Saved audio is ready to play.');
+    if (document.documentElement.dataset.view === 'library') renderContinueBook();
     return;
   }
 
   if (track.id === operation) setStatus('Audio ready. Saving a copy on this device…');
   try {
-    await writeStoredFile(track.record);
+    await libraryStore.writeAudio(track.bookId, track.record);
+    requestPersistentStorage();
     if (track.id === operation && source === track) setStatus('Audio saved on this device for offline listening.');
   } catch {
     if (track.id === operation && source === track) {
@@ -511,7 +507,7 @@ function handleAudioError() {
   }
 }
 
-function dropAudio() {
+function detachAudio() {
   audio.pause();
   const oldSource = source;
   source = null;
@@ -519,6 +515,11 @@ function dropAudio() {
   audio.load();
   if (oldSource) URL.revokeObjectURL(oldSource.url);
   if (timer) clearTimer('Sleep timer canceled when audio changed.');
+  return oldSource?.fallback;
+}
+
+function dropAudio() {
+  detachAudio();
   renderChapters();
   renderBookmark();
   updateSourceControls();
@@ -532,7 +533,7 @@ function dropAudio() {
 async function restoreAudio() {
   const id = operation;
   try {
-    const record = await getStoredFile();
+    const record = await libraryStore.readAudio(activeEntry.id);
     if (id !== operation) return;
     if (!record || (fileKey && record.key !== fileKey)) {
       if (fileKey) setStatus('Choose your audio file again to resume from your saved position.');
@@ -555,7 +556,7 @@ async function removeAudio() {
   removingAudio = true;
   updateSourceControls();
   try {
-    await writeStoredFile(null);
+    await libraryStore.writeAudio(activeEntry.id, null);
     if (id !== operation) return;
     const fallback = source?.fallback;
     dropAudio();
@@ -717,17 +718,241 @@ function saveBookDetails() {
       throw new Error('Enter a duration later than the final chapter, like 10:15:57.');
     }
     const nextBook = { title, author: byId('editAuthor').value.trim(), duration: total, chapters };
-    const changedBook = !sameBook(book, nextBook);
-    const startOver = changedBook && window.confirm('Start the new book at 0:00?');
-    if (changedBook) bookmark = null;
     book = nextBook;
     if (timer?.chapter !== undefined) clearTimer('Chapter sleep timer canceled.');
-    seek(startOver ? 0 : position);
+    seek(position);
     renderBook();
     byId('formMessage').textContent = 'Book details saved.';
+    void libraryStore.updateBook(activeEntry.id, book).catch(() => {});
   } catch (error) {
     byId('formMessage').textContent = error.message;
     errorField.focus();
+  }
+}
+
+function requestPersistentStorage() {
+  const installed = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+  if (installed) void navigator.storage?.persist?.().catch(() => {});
+}
+
+function renderShelf() {
+  const books = [originalEntry, ...addedBooks];
+  const colors = ['#3d596b', '#84482e', '#5c5330', '#663e52', '#405846', '#765d33'];
+  const shelf = byId('bookshelf');
+  const items = books.map((entry, index) => {
+    const saved = readProgress(entry);
+    const details = entry.id === activeEntry.id ? book : isValidBook(saved.book) ? saved.book : entry.book;
+    const spine = document.createElement('button');
+    spine.type = 'button';
+    spine.className = 'shelf-book';
+    spine.dataset.bookId = entry.id;
+    spine.disabled = !libraryReady;
+    spine.setAttribute('aria-label', details.author ? `Open ${details.title} by ${details.author}` : `Open ${details.title}`);
+    if (entry.id === activeEntry.id) spine.setAttribute('aria-current', 'true');
+    spine.style.setProperty('--spine-color', colors[index % colors.length]);
+    spine.style.setProperty('--spine-height', `${136 + (index * 11 % 20)}px`);
+
+    const artwork = bookArt(entry, details);
+    if (artwork) {
+      const image = document.createElement('img');
+      image.className = 'spine-art';
+      image.src = artwork;
+      image.alt = '';
+      spine.append(image);
+    }
+    spine.append(span('spine-title', details.title));
+    if (details.author) spine.append(span('spine-author', details.author));
+    spine.append(span('spine-cap', ''));
+    spine.addEventListener('click', () => void openFromShelf(entry, spine));
+    return spine;
+  });
+  shelf.replaceChildren(...items);
+  byId('libraryCount').textContent = `${books.length} ${books.length === 1 ? 'book' : 'books'}`;
+  byId('addBook').disabled = !libraryReady;
+  renderContinueBook();
+}
+
+function renderContinueBook() {
+  byId('continueBook').hidden = !libraryReady || (!fileKey && !source?.ready);
+  const continueCover = byId('continueBookCover');
+  const artwork = bookArt(activeEntry, book);
+  continueCover.hidden = !artwork;
+  if (artwork) continueCover.src = artwork;
+  else continueCover.removeAttribute('src');
+  byId('continueBookTitle').textContent = book.title;
+  byId('continueBookPosition').textContent = `Resume at ${formatTime(position)}`;
+}
+
+function rememberActiveBook(id) {
+  try {
+    localStorage.setItem(activeBookKey, id);
+  } catch {
+    // Per-book playback can continue when the last selection cannot be saved.
+  }
+}
+
+function activateBook(entry) {
+  if (entry.id === activeEntry.id) return;
+
+  updateFromAudio(true);
+  ++operation;
+  cancelProbe?.();
+  const oldFallback = detachAudio();
+  if (oldFallback) URL.revokeObjectURL(oldFallback.url);
+
+  activeEntry = entry;
+  loadProgress(entry);
+  setStatus('');
+  byId('formMessage').textContent = '';
+  renderBook();
+  updateSourceControls();
+  updatePlaybackButton();
+  updateMediaPosition();
+  saveProgress();
+  void restoreAudio();
+}
+
+async function openFromShelf(entry, spine) {
+  if (!libraryReady || openingBook || removingAudio || removingBook) return;
+
+  openingBook = true;
+  const animate = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (spine && animate) {
+    spine.classList.add('is-opening');
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    spine.classList.remove('is-opening');
+  }
+  if (removingAudio || removingBook || document.documentElement.dataset.view !== 'library') {
+    openingBook = false;
+    return;
+  }
+  activateBook(entry);
+  rememberActiveBook(entry.id);
+  showPhoneView('listen');
+  const cover = coverImage.parentElement;
+  if (animate) {
+    cover.classList.add('is-opening');
+    setTimeout(() => cover.classList.remove('is-opening'), 450);
+  }
+  openingBook = false;
+}
+
+async function initializeLibrary() {
+  let selected;
+  try {
+    addedBooks = (await libraryStore.list()).filter((entry) => entry.id !== originalId && isValidBook(entry.book));
+    selected = addedBooks.find((entry) => entry.id === localStorage.getItem(activeBookKey));
+  } catch {
+    byId('libraryStatus').textContent = 'Chapter couldn’t open saved storage. You can still play audio in this session.';
+  }
+  if (selected) activateBook(selected);
+  else void restoreAudio();
+  libraryReady = true;
+  renderShelf();
+}
+
+async function prepareCover(file) {
+  if (!file) return null;
+  const url = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    const scale = Math.min(1, 640 / Math.max(image.naturalWidth, image.naturalHeight));
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+    const context = canvas.getContext('2d');
+    context.fillStyle = '#2b241f';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const cover = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', .87));
+    if (!cover) throw new Error('Cover conversion failed.');
+    return cover;
+  } catch {
+    throw new Error('Chapter couldn’t open this cover. Choose a JPEG, PNG, or WebP image.');
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+async function addBookToShelf(event) {
+  event.preventDefault();
+  if (addingBook || !libraryReady) return;
+  const form = event.currentTarget;
+  const file = byId('newBookAudio').files[0];
+  if (!file) return;
+
+  const message = byId('addBookMessage');
+  const dialog = byId('addBookDialog');
+  const title = byId('newBookTitle').value.trim() || file.name.replace(/\.[^.]+$/, '').trim().slice(0, 200) || 'Untitled audiobook';
+  const author = byId('newBookAuthor').value.trim();
+  const record = audioRecord(file);
+  const url = URL.createObjectURL(file);
+  addingBook = true;
+  byId('confirmAddBook').disabled = true;
+  byId('cancelAddBook').disabled = true;
+  message.textContent = 'Checking your audiobook…';
+
+  let entry;
+  try {
+    const duration = Math.ceil(await checkAudio(url, false));
+    const cover = await prepareCover(byId('newBookCover').files[0]);
+    const id = crypto.randomUUID?.() ?? `book-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const details = { title, author, duration, chapters: [{ at: 0, name: 'Full audiobook' }] };
+    entry = { id, book: details, cover };
+    message.textContent = 'Saving a copy on this device…';
+    await libraryStore.add(entry, record);
+  } catch (error) {
+    message.textContent = error?.name === 'QuotaExceededError'
+      ? 'There isn’t enough app storage for this audiobook. Keep the original file in Files.'
+      : error?.message || 'Chapter couldn’t save this audiobook on this device.';
+    return;
+  } finally {
+    URL.revokeObjectURL(url);
+    addingBook = false;
+    byId('confirmAddBook').disabled = false;
+    byId('cancelAddBook').disabled = false;
+  }
+
+  addedBooks.push(entry);
+  requestPersistentStorage();
+  form.reset();
+  dialog.close();
+  byId('libraryStatus').textContent = `${title} saved on this device.`;
+  renderShelf();
+  const spine = byId('bookshelf').querySelector(`[data-book-id="${entry.id}"]`);
+  spine?.focus({ preventScroll: true });
+}
+
+async function removeFromShelf() {
+  const { id } = activeEntry;
+  if (id === originalId || removingBook || removingAudio) return;
+  if (!window.confirm(`Remove “${book.title}” from this device’s Chapter library, including its saved position and bookmark?`)) return;
+
+  removingBook = true;
+  byId('removeBook').disabled = true;
+  try {
+    await libraryStore.remove(id);
+    activateBook(originalEntry);
+    rememberActiveBook(originalId);
+    addedBooks = addedBooks.filter((entry) => entry.id !== id);
+    if (coverUrls.has(id)) {
+      URL.revokeObjectURL(coverUrls.get(id));
+      coverUrls.delete(id);
+    }
+    try {
+      localStorage.removeItem(progressKey(id));
+    } catch {
+      // The book and its media have already been removed from the library.
+    }
+    byId('libraryStatus').textContent = 'Book removed from this device’s Chapter library.';
+    showPhoneView('library');
+  } catch {
+    byId('formMessage').textContent = 'Chapter couldn’t remove this book. Try again.';
+  } finally {
+    removingBook = false;
+    byId('removeBook').disabled = false;
   }
 }
 
@@ -739,6 +964,8 @@ fileInput.addEventListener('change', () => {
 
 function showPhoneView(view, moveFocus = true) {
   byId('main').dataset.phoneView = view;
+  document.documentElement.dataset.view = view;
+  if (view === 'library') renderShelf();
   for (const button of phoneNavButtons) {
     if (button.dataset.phoneTarget === view) button.setAttribute('aria-current', 'page');
     else button.removeAttribute('aria-current');
@@ -752,6 +979,20 @@ function showPhoneView(view, moveFocus = true) {
 for (const button of phoneNavButtons) {
   button.addEventListener('click', () => showPhoneView(button.dataset.phoneTarget));
 }
+
+byId('returnToLibrary').addEventListener('click', () => showPhoneView('library'));
+byId('continueBook').addEventListener('click', () => void openFromShelf(activeEntry));
+byId('addBook').addEventListener('click', () => {
+  byId('addBookForm').reset();
+  byId('addBookMessage').textContent = '';
+  byId('addBookDialog').showModal();
+});
+byId('addBookForm').addEventListener('submit', (event) => void addBookToShelf(event));
+byId('cancelAddBook').addEventListener('click', () => byId('addBookDialog').close());
+byId('addBookDialog').addEventListener('cancel', (event) => {
+  if (addingBook) event.preventDefault();
+});
+byId('removeBook').addEventListener('click', removeFromShelf);
 
 byId('import').addEventListener('click', () => fileInput.click());
 byId('importTop').addEventListener('click', () => {
@@ -856,12 +1097,11 @@ if ('mediaSession' in navigator) {
 
 window.addEventListener('pagehide', () => updateFromAudio(true));
 document.addEventListener('visibilitychange', () => updateFromAudio(true));
-byId('main').dataset.phoneView = 'listen';
 document.documentElement.classList.add('has-phone-nav');
 updateSourceControls();
 renderBook();
-if (!phoneLayout.matches) centerCurrentChapter();
-void restoreAudio();
+showPhoneView('library', false);
+void initializeLibrary();
 if ('serviceWorker' in navigator && window.isSecureContext && location.protocol !== 'file:') {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
 }

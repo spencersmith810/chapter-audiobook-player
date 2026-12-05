@@ -1,10 +1,12 @@
 const CACHE_PREFIX = 'chapter-shell-';
-const CACHE_NAME = CACHE_PREFIX + 'v3';
+const CACHE_NAME = CACHE_PREFIX + 'v6';
 const scope = new URL(self.registration.scope);
 const indexUrl = new URL('index.html', scope);
 const shellUrls = [
   indexUrl,
   new URL('styles.css', scope),
+  new URL('library.css', scope),
+  new URL('library.js', scope),
   new URL('app.js', scope),
   new URL('cover.webp', scope),
   new URL('manifest.webmanifest', scope),
