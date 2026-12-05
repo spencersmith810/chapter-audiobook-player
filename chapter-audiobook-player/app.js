@@ -31,6 +31,20 @@ const importButtons = ['import', 'importTop'].map((id) => {
   return { button, label, initialLabel: label?.textContent.trim() || 'Import audio' };
 });
 const bookFormats = { physical: 'Physical book', ebook: 'Ebook', audiobook: 'Audiobook' };
+const formatIcons = { physical: 'i-book', ebook: 'i-file', audiobook: 'i-headphones' };
+const spineFinishes = [
+  { color: '#943c32', ink: '#fff3d8', binding: 'cloth' },
+  { color: '#244e72', ink: '#edf4f2', binding: 'jacket' },
+  { color: '#d9a344', ink: '#302013', binding: 'jacket' },
+  { color: '#4f5144', ink: '#fff0ca', binding: 'cloth' },
+  { color: '#ded0b8', ink: '#3d2b22', binding: 'paper' },
+  { color: '#5c344c', ink: '#f9e9e2', binding: 'jacket' },
+  { color: '#235c52', ink: '#f3ecce', binding: 'cloth' },
+  { color: '#c9cfaa', ink: '#293423', binding: 'paper' },
+  { color: '#363944', ink: '#f2eadc', binding: 'cloth' },
+  { color: '#afbad3', ink: '#252b43', binding: 'paper' },
+  { color: '#853951', ink: '#fff0e2', binding: 'jacket' },
+];
 const readingShelves = {
   'want-to-read': 'wantToReadShelf',
   'currently-reading': 'currentlyReadingShelf',
@@ -815,16 +829,21 @@ function replacePersonalBook(entry) {
   addedBooks = addedBooks.map((current) => current.id === entry.id ? entry : current);
 }
 
-function shelfCover(artwork) {
-  const cover = span('library-cover', '');
-  const placeholder = span('book-cover-placeholder', '');
-  placeholder.setAttribute('aria-hidden', 'true');
+function bookIcon(symbol) {
   const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
   icon.setAttribute('class', 'icon');
-  use.setAttribute('href', '#i-book');
+  icon.setAttribute('aria-hidden', 'true');
+  use.setAttribute('href', `#${symbol}`);
   icon.append(use);
-  placeholder.append(icon);
+  return icon;
+}
+
+function searchResultCover(artwork) {
+  const cover = span('library-cover', '');
+  const placeholder = span('book-cover-placeholder', '');
+  placeholder.setAttribute('aria-hidden', 'true');
+  placeholder.append(bookIcon('i-book'));
   cover.append(placeholder);
   if (artwork) {
     const image = document.createElement('img');
@@ -836,28 +855,59 @@ function shelfCover(artwork) {
   return cover;
 }
 
-function bookCard(className, details, artwork, label) {
+function bookSearchResult(details, label) {
   const button = document.createElement('button');
   button.type = 'button';
-  button.className = className;
+  button.className = 'book-search-result';
   const info = span('library-book-info', '');
   info.append(span('library-book-title', details.title));
   if (details.author) info.append(span('library-book-author', details.author));
   if (label) info.append(span('library-book-type', label));
-  button.append(shelfCover(artwork), info);
+  button.append(searchResultCover(details.coverUrl), info);
   return button;
+}
+
+function shelfSpine(entry, details, open, current = false) {
+  // A stable ID gives the book the same binding on each shelf and after edits.
+  let seed = 0;
+  for (const character of entry.id) seed = (Math.imul(seed, 31) + character.charCodeAt(0)) >>> 0;
+  const colorIndex = (seed ^ (seed >>> 7)) >>> 0;
+  const finish = spineFinishes[colorIndex % spineFinishes.length];
+  const format = bookFormat(entry);
+  const author = details.author ? ` by ${details.author}` : '';
+  const label = `${details.title}${author} · ${bookFormats[format]}`;
+
+  const slot = document.createElement('li');
+  slot.className = 'shelf-slot';
+  slot.style.setProperty('--spine-color', finish.color);
+  slot.style.setProperty('--spine-ink', finish.ink);
+  slot.style.setProperty('--spine-width', `${44 + (seed % 23)}px`);
+  slot.style.setProperty('--spine-height', `${120 + ((Math.imul(seed, 13) >>> 0) % 49)}px`);
+
+  const spine = document.createElement('button');
+  spine.type = 'button';
+  spine.className = 'shelf-book';
+  spine.dataset.bookId = entry.id;
+  spine.dataset.binding = finish.binding;
+  spine.disabled = !libraryReady;
+  spine.title = label;
+  spine.setAttribute('aria-label', `Open ${label}`);
+  if (current) spine.setAttribute('aria-current', 'true');
+
+  spine.append(span('spine-title', details.title));
+  if (details.author) spine.append(span('spine-author', details.author));
+  const cap = span('spine-cap', '');
+  cap.append(bookIcon(formatIcons[format]));
+  spine.append(cap);
+  spine.addEventListener('click', () => open(spine));
+  slot.append(spine);
+  return slot;
 }
 
 function renderReadingShelf(status, shelfId) {
   const shelf = byId(shelfId);
-  const items = addedBooks.filter((entry) => entry.readingStatus === status).map((entry) => {
-    const button = bookCard('library-book-card', entry.book, bookArt(entry), bookFormats[bookFormat(entry)]);
-    button.dataset.bookId = entry.id;
-    button.addEventListener('click', () => openBookEditor(entry, button));
-    const item = document.createElement('li');
-    item.append(button);
-    return item;
-  });
+  const items = addedBooks.filter((entry) => entry.readingStatus === status)
+    .map((entry) => shelfSpine(entry, entry.book, (spine) => openBookEditor(entry, spine)));
   if (!items.length) {
     const item = document.createElement('li');
     item.className = 'shelf-empty';
@@ -870,39 +920,15 @@ function renderReadingShelf(status, shelfId) {
 function renderShelf() {
   const localAudiobooks = addedBooks.filter((entry) => bookFormat(entry) === 'audiobook');
   const audiobooks = [originalEntry, ...localAudiobooks, ...presetBooks, ...hostedBooks];
-  const colors = ['#3d596b', '#84482e', '#5c5330', '#663e52', '#405846', '#765d33'];
-  const shelf = byId('bookshelf');
-  const items = audiobooks.map((entry, index) => {
-    const details = entry.id === activeEntry.id ? book : playbackBook(entry);
-    const spine = document.createElement('button');
-    spine.type = 'button';
-    spine.className = 'shelf-book';
-    spine.dataset.bookId = entry.id;
-    spine.disabled = !libraryReady;
-    spine.setAttribute('aria-label', details.author ? `Open ${details.title} by ${details.author}` : `Open ${details.title}`);
-    if (entry.id === activeEntry.id) spine.setAttribute('aria-current', 'true');
-    spine.style.setProperty('--spine-color', colors[index % colors.length]);
-    spine.style.setProperty('--spine-height', `${136 + (index * 11 % 20)}px`);
-
-    const artwork = bookArt(entry, details);
-    if (artwork) {
-      const image = document.createElement('img');
-      image.className = 'spine-art';
-      image.alt = '';
-      image.loading = 'lazy';
-      displayCover(image, artwork);
-      spine.append(image);
-    }
-    spine.append(span('spine-title', details.title));
-    if (details.author) spine.append(span('spine-author', details.author));
-    spine.append(span('spine-cap', ''));
-    spine.addEventListener('click', () => {
+  const items = audiobooks.map((entry) => {
+    const current = entry.id === activeEntry.id;
+    const details = current ? book : playbackBook(entry);
+    return shelfSpine(entry, details, (spine) => {
       if (canOpenPlayer(entry)) void openFromShelf(entry, spine);
       else openBookEditor(entry, spine);
-    });
-    return spine;
+    }, current);
   });
-  shelf.replaceChildren(...items);
+  byId('bookshelf').replaceChildren(...items);
   for (const [status, id] of Object.entries(readingShelves)) renderReadingShelf(status, id);
   const count = audiobooks.length + addedBooks.length - localAudiobooks.length;
   byId('libraryCount').textContent = `${count} ${count === 1 ? 'book' : 'books'}`;
@@ -1123,7 +1149,7 @@ async function searchForBooks(event) {
     if (lookup !== controller) return;
     for (const result of results) {
       const label = [result.publicationDate, result.editionFormat].filter(Boolean).join(' · ');
-      const button = bookCard('book-search-result', result, result.coverUrl, label);
+      const button = bookSearchResult(result, label);
       const item = document.createElement('li');
       item.append(button);
       bookSearchResults.append(item);

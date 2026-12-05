@@ -87,20 +87,26 @@
 
         <section class="library-shelf" aria-labelledby="wantToReadHeading">
           <h2 id="wantToReadHeading">Want to Read</h2>
-          <ul class="reading-shelf" id="wantToReadShelf" role="list"></ul>
+          <div class="shelf-cabinet">
+            <ul class="bookshelf" id="wantToReadShelf" role="list" aria-labelledby="wantToReadHeading"></ul>
+          </div>
         </section>
         <section class="library-shelf" aria-labelledby="currentlyReadingHeading">
           <h2 id="currentlyReadingHeading">Currently Reading</h2>
-          <ul class="reading-shelf" id="currentlyReadingShelf" role="list"></ul>
+          <div class="shelf-cabinet">
+            <ul class="bookshelf" id="currentlyReadingShelf" role="list" aria-labelledby="currentlyReadingHeading"></ul>
+          </div>
         </section>
         <section class="library-shelf" aria-labelledby="completedHeading">
           <h2 id="completedHeading">Completed</h2>
-          <ul class="reading-shelf" id="completedShelf" role="list"></ul>
+          <div class="shelf-cabinet">
+            <ul class="bookshelf" id="completedShelf" role="list" aria-labelledby="completedHeading"></ul>
+          </div>
         </section>
         <section class="library-shelf" aria-labelledby="audiobooksHeading">
           <h2 id="audiobooksHeading">Audiobooks</h2>
           <div class="shelf-cabinet">
-            <div class="bookshelf" id="bookshelf" role="group" aria-labelledby="audiobooksHeading"></div>
+            <ul class="bookshelf" id="bookshelf" role="list" aria-labelledby="audiobooksHeading"></ul>
           </div>
         </section>
       </section>
