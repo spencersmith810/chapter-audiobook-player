@@ -16,6 +16,7 @@
   <link rel="stylesheet" href="library.css">
   <script defer src="library.js"></script>
   <script defer src="book-metadata.js"></script>
+  <script defer src="spine-editions.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
@@ -294,6 +295,11 @@
             <button class="button" id="retryBookDetails" type="button" hidden>Retry book details</button>
           </div>
         </div>
+        <p id="newBookPrintEdition" class="book-print-edition" hidden>
+          <span id="newBookPrintMeasurements"></span>
+          <a class="book-metadata-source" id="newBookPrintSource" target="_blank" rel="noreferrer">Dimensions source</a>
+          <a class="book-metadata-source" id="newBookSpineSource" target="_blank" rel="noreferrer" hidden>Spine photo source</a>
+        </p>
         <div class="add-book-fields">
           <label for="newBookTitle">Title</label>
           <input id="newBookTitle" name="title" type="text" maxlength="200" required>
