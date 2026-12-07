@@ -1,5 +1,7 @@
+importScripts('spine-art.js');
+
 const CACHE_PREFIX = 'chapter-shell-';
-const CACHE_NAME = CACHE_PREFIX + 'v16';
+const CACHE_NAME = CACHE_PREFIX + 'v18';
 const scope = new URL(self.registration.scope);
 const indexUrl = new URL('index.html', scope);
 const shellUrls = [
@@ -9,6 +11,7 @@ const shellUrls = [
   new URL('library.js', scope),
   new URL('book-metadata.js', scope),
   new URL('spine-editions.js', scope),
+  new URL('spine-art.js', scope),
   new URL('app.js', scope),
   new URL('cover.webp', scope),
   new URL('books.json', scope),
@@ -44,6 +47,7 @@ const shellUrls = [
   new URL('covers/spine-9781524798673.webp', scope),
   new URL('covers/spine-9781476776903.webp', scope),
   new URL('covers/spine-9781501161933.webp', scope),
+  ...self.chapterSuppliedSpineArt.map(([, , slug]) => new URL(`covers/spine-art-${slug}.webp`, scope)),
   new URL('manifest.webmanifest', scope),
   new URL('icon-192.png', scope),
   new URL('icon-512.png', scope),

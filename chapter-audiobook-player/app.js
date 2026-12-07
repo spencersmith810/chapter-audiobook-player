@@ -56,6 +56,10 @@ const spineFinishes = [
 const spineLettering = ['classic', 'bold', 'stacked', 'quiet'];
 const spineDetails = ['rules', 'seal', 'stripe', 'plain'];
 const printSpineEditions = window.chapterSpineEditions ?? [];
+const suppliedSpineArt = new Map((window.chapterSuppliedSpineArt ?? []).flatMap(([author, title, slug, width, aliases = []]) => {
+  const art = { url: `covers/spine-art-${slug}.webp`, ratio: width / 800 };
+  return [author].flat().flatMap((name) => [title, ...aliases].map((label) => [seriesBookKey(label, name), art]));
+}));
 const seriesCatalog = [
   ['Death-Cast', 'Adam Silvera', ['They Both Die at the End', 'The First to Die at the End', 'The Survivor Wants to Die at the End']],
   ['London Calling', 'Alexis Hall', ['Boyfriend Material', 'Husband Material', 'Father Material']],
@@ -933,6 +937,12 @@ function seriesBookKey(title, author) {
   return `${normalized(author)}:${normalized(title)}`;
 }
 
+function findSuppliedSpineArt({ title, author }, printEdition) {
+  return suppliedSpineArt.get(seriesBookKey(title, author))
+    ?? (printEdition?.referenceTitle && suppliedSpineArt.get(
+      seriesBookKey(printEdition.referenceTitle, printEdition.referenceAuthor)));
+}
+
 function shelfSpine(entry, details, open, current = false, completed = false) {
   // A stable ID gives the book the same binding on each shelf and after edits.
   let seed = 0;
@@ -941,6 +951,7 @@ function shelfSpine(entry, details, open, current = false, completed = false) {
   const finish = spineFinishes[colorIndex % spineFinishes.length];
   const format = bookFormat(entry);
   const printEdition = completedPrintEdition(entry);
+  const suppliedArt = findSuppliedSpineArt(details, printEdition);
   const author = details.author ? ` by ${details.author}` : '';
   const label = `${details.title}${author}${format ? ` · ${bookFormats[format]}` : ''}`;
 
@@ -953,6 +964,10 @@ function shelfSpine(entry, details, open, current = false, completed = false) {
   slot.style.setProperty('--spine-stamp', finish.stamp);
   slot.style.setProperty('--spine-width', `${generatedWidth}px`);
   slot.style.setProperty('--spine-height', `${generatedHeight}px`);
+  if (suppliedArt && !printEdition) {
+    slot.style.setProperty('--spine-art-ratio', suppliedArt.ratio);
+    slot.style.setProperty('--spine-width', 'var(--spine-art-width)');
+  }
 
   const spine = document.createElement('button');
   spine.type = 'button';
@@ -968,7 +983,8 @@ function shelfSpine(entry, details, open, current = false, completed = false) {
   if (current) spine.setAttribute('aria-current', 'true');
 
   if (completed) {
-    const faceWidth = printEdition ? printEdition.thicknessMm * 0.81 : generatedWidth;
+    const faceWidth = printEdition ? printEdition.thicknessMm * 0.81
+      : suppliedArt ? Math.max(24, generatedHeight * suppliedArt.ratio) : generatedWidth;
     const sideBySide = details.author && faceWidth >= 25;
     const authorHeight = details.author && !sideBySide ? Math.min(90, Math.max(32, details.author.length * 5.5)) : 0;
     const wrapTitle = details.title.length > 27 && faceWidth >= (sideBySide ? 39 : 19);
@@ -980,7 +996,7 @@ function shelfSpine(entry, details, open, current = false, completed = false) {
   }
 
   if (printEdition) {
-    const { heightMm, thicknessMm, spineUrl } = printEdition;
+    const { heightMm, thicknessMm } = printEdition;
     spine.dataset.measured = '';
     slot.style.setProperty('--spine-height', `calc(${heightMm} * var(--spine-scale))`);
     slot.style.setProperty('--spine-face-width', `calc(${thicknessMm} * var(--spine-scale))`);
@@ -988,14 +1004,17 @@ function shelfSpine(entry, details, open, current = false, completed = false) {
     const measurements = printMeasurements(printEdition);
     spine.title = `${label}\n${measurements}`;
     spine.setAttribute('aria-description', measurements);
-    if (spineUrl) {
-      const image = document.createElement('img');
-      image.alt = '';
-      image.className = 'spine-art';
-      image.loading = 'lazy';
-      displayCover(image, spineUrl);
-      spine.append(image);
-    }
+  }
+
+  const spineUrl = suppliedArt?.url ?? printEdition?.spineUrl;
+  if (spineUrl) {
+    const image = document.createElement('img');
+    image.alt = '';
+    image.className = 'spine-art';
+    if (suppliedArt) image.classList.add('supplied-spine-art');
+    image.loading = 'lazy';
+    displayCover(image, spineUrl);
+    spine.append(image);
   }
 
   const artwork = printEdition ? '' : bookArt(entry, details);
@@ -1346,11 +1365,12 @@ function renderEditorCover() {
   const editionInfo = byId('newBookPrintEdition');
   editionInfo.hidden = !edition;
   if (edition) {
-    byId('newBookPrintMeasurements').textContent = `${printMeasurements(edition)} · ISBN ${edition.isbn}`;
+    const suppliedArt = findSuppliedSpineArt(editingEntry.book, edition);
+    byId('newBookPrintMeasurements').textContent = `${printMeasurements(edition)} · ISBN ${edition.isbn}${suppliedArt ? ' · Supplied spine art' : ''}`;
     byId('newBookPrintSource').href = edition.dimensionSource;
     const spineSource = byId('newBookSpineSource');
-    spineSource.hidden = !edition.artSource;
-    if (edition.artSource) spineSource.href = edition.artSource;
+    spineSource.hidden = suppliedArt || !edition.artSource;
+    if (!spineSource.hidden) spineSource.href = edition.artSource;
     else spineSource.removeAttribute('href');
   }
 }

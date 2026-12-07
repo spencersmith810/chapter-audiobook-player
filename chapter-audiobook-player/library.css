@@ -182,6 +182,7 @@ img.cover-pending { opacity: 0; }
 }
 
 .shelf-slot {
+  --spine-art-width: calc(var(--spine-art-ratio) * clamp(106px, var(--spine-height), calc(var(--shelf-floor) - 10px)));
   display: flex;
   align-items: flex-end;
   width: clamp(44px, var(--spine-width, 52px), 100%);
@@ -528,11 +529,29 @@ img.cover-pending { opacity: 0; }
   position: absolute;
   z-index: 1;
   inset: 0;
-  width: var(--spine-face-width);
+  width: var(--spine-face-width, 100%);
   height: 100%;
   margin-inline: auto;
   border-radius: 2px;
   object-fit: fill;
+}
+
+.supplied-spine-art {
+  object-fit: contain;
+  filter: drop-shadow(1px 2px 2px #32271f66);
+}
+
+.shelf-book:has(> .supplied-spine-art:not(.cover-pending, [hidden])),
+#completedShelf .shelf-book:has(> .supplied-spine-art:not(.cover-pending, [hidden])) {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+
+.shelf-book:has(> .supplied-spine-art:not(.cover-pending, [hidden]))::before,
+.shelf-book:has(> .supplied-spine-art:not(.cover-pending, [hidden]))::after,
+.shelf-book:has(> .supplied-spine-art:not(.cover-pending, [hidden])) > :not(.supplied-spine-art) {
+  visibility: hidden;
 }
 
 @media (hover: hover) {
