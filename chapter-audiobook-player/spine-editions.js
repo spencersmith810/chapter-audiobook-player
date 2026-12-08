@@ -605,7 +605,9 @@ window.chapterSpineEditions = [
     "referenceAuthor": "Rick Riordan",
     "heightMm": 210.82,
     "thicknessMm": 27.94,
-    "dimensionSource": "https://openlibrary.org/books/OL8142912M/The_Sea_of_Monsters"
+    "dimensionSource": "https://openlibrary.org/books/OL8142912M/The_Sea_of_Monsters",
+    "spineUrl": "covers/spine-9780786856862.webp",
+    "artSource": "https://www.ebay.com/itm/227274677153"
   },
   {
     "isbn": "9781423101451",

@@ -439,6 +439,10 @@ function renderBook() {
   renderBookmark();
   updateNotice();
   updatePresetButton();
+  const alternative = alternateCommonGoalSource();
+  const sourceSwitch = byId('switchAudioSource');
+  sourceSwitch.hidden = !alternative;
+  sourceSwitch.textContent = alternative?.streamUrl ? 'Stream audio' : 'Use local audio';
 }
 
 function formatChapterGuide(chapters) {
@@ -1118,24 +1122,17 @@ function shelfSpine(entry, details, open, current = false, completed = false) {
   }
 
   const spineUrl = suppliedArt?.url ?? printEdition?.spineUrl;
+  const artwork = bookArt(entry, details);
   if (spineUrl) {
     const image = document.createElement('img');
     image.alt = '';
     image.className = 'spine-art';
     if (suppliedArt) image.classList.add('supplied-spine-art');
     image.loading = 'lazy';
-    displayCover(image, spineUrl);
+    displayCover(image, spineUrl, () => window.chapterSpinePalette.apply(spine, artwork));
     spine.append(image);
-  }
-
-  const artwork = printEdition ? '' : bookArt(entry, details);
-  if (artwork) {
-    const trim = document.createElement('img');
-    trim.alt = '';
-    trim.className = 'spine-illustration';
-    trim.loading = 'lazy';
-    displayCover(trim, artwork);
-    spine.append(trim);
+  } else {
+    window.chapterSpinePalette.apply(spine, artwork);
   }
   spine.append(span('spine-title', details.title));
   if (details.author) spine.append(span('spine-author', details.author));
@@ -1207,9 +1204,30 @@ function renderReadingShelf(status, shelfId) {
   shelf.replaceChildren(...items);
 }
 
+function commonGoalStream() {
+  const localBook = activeEntry.id === originalId ? book : playbackBook(originalEntry);
+  return hostedBooks.find((entry) => entry.id === 'hosted:common-goal' && sameBook(localBook, entry.book));
+}
+
+function alternateCommonGoalSource() {
+  const stream = commonGoalStream();
+  if (!stream) return;
+  if (activeEntry.id === originalId) return stream;
+  if (activeEntry.id === stream.id) return originalEntry;
+}
+
 function renderShelf() {
   const localAudiobooks = addedBooks.filter((entry) => bookFormat(entry) === 'audiobook');
-  const audiobooks = [originalEntry, ...localAudiobooks, ...presetBooks, ...hostedBooks];
+  let audiobooks = [originalEntry, ...localAudiobooks, ...presetBooks, ...hostedBooks];
+  const stream = commonGoalStream();
+  if (stream) {
+    const inLocalPlayer = activeEntry.id === originalId;
+    const localAudio = inLocalPlayer ? fileKey || source?.ready : readProgress(originalEntry).fileKey;
+    // Keep each source's saved position and bookmark. Only the shelf entry is shared.
+    const preferLocal = localAudio && (inLocalPlayer || (activeEntry.id !== stream.id && lastListenedId !== stream.id));
+    const hiddenId = preferLocal ? stream.id : originalId;
+    audiobooks = audiobooks.filter(({ id }) => id !== hiddenId);
+  }
   const sorted = audiobooks.map((entry) => {
     const current = entry.id === activeEntry.id;
     return { entry, current, details: current ? book : playbackBook(entry) };
@@ -1740,6 +1758,20 @@ function finishEditor(entry, message) {
   bookDialog.close();
 }
 
+async function findCoverForNewBook(book, isbn) {
+  if (!navigator.onLine) return '';
+  const controller = new AbortController();
+  // Cover lookup is optional, so an unavailable catalog should only briefly delay saving.
+  const timeout = setTimeout(() => controller.abort(), 2500);
+  try {
+    return await window.chapterBookMetadata.findCover({ ...book, isbn }, { signal: controller.signal });
+  } catch {
+    return '';
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 async function saveLibraryBook(event) {
   event.preventDefault();
   if (addingBook || removingBook || lookup || !libraryReady) return;
@@ -1780,6 +1812,10 @@ async function saveLibraryBook(event) {
       changes.book.duration = Math.ceil(measured);
       const chapters = audioMetadata.guide(metadata, measured);
       changes.book.chapters = chapters.length ? chapters : [{ at: 0, name: 'Full audiobook' }];
+    }
+    if (!previous && !changes.coverUrl && navigator.onLine) {
+      bookEditorStatus.textContent = 'Looking for the book cover…';
+      changes.coverUrl = await findCoverForNewBook(changes.book, changes.isbn);
     }
     bookEditorStatus.textContent = 'Saving to your library…';
     let entry;
@@ -1997,6 +2033,13 @@ byId('deleteLibraryBook').addEventListener('click', () => void removeFromShelf(e
 byId('removeBook').addEventListener('click', () => void removeFromShelf(activeEntry));
 
 byId('import').addEventListener('click', () => fileInput.click());
+byId('switchAudioSource').addEventListener('click', () => {
+  if (removingAudio || removingBook) return;
+  const alternative = alternateCommonGoalSource();
+  if (!alternative) return;
+  activateBook(alternative);
+  rememberActiveBook(alternative.id);
+});
 byId('importTop').addEventListener('click', () => {
   if (phoneLayout.matches) showPhoneView('listen', false);
   fileInput.click();

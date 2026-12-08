@@ -230,7 +230,7 @@ img.cover-pending { opacity: 0; }
 }
 
 .shelf-book::before {
-  background: var(--detail, linear-gradient(transparent, transparent)), var(--spine-finish);
+  background: var(--detail, none), var(--spine-cover-bands, none), var(--spine-finish);
 }
 
 .shelf-book::after {
@@ -276,16 +276,17 @@ img.cover-pending { opacity: 0; }
   --detail: linear-gradient(180deg, transparent 71%, color-mix(in srgb, var(--spine-stamp) 55%, transparent) 71% 82%, transparent 82%);
 }
 
-.spine-illustration {
+.shelf-book[data-cover-palette] {
+  --spine-cover-bands: linear-gradient(180deg, var(--spine-accent) 0 7%, transparent 7% 93%, var(--spine-accent) 93%);
+}
+
+.spine-cover-sample {
   position: absolute;
-  z-index: -1;
-  inset: auto 0 0;
-  width: 100%;
-  height: 49%;
-  object-fit: cover;
-  object-position: 50% 78%;
-  mask-image: linear-gradient(transparent, #000 62%);
-  opacity: .42;
+  inset: 0 auto auto 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
 }
 
 .spine-title,
@@ -456,7 +457,7 @@ img.cover-pending { opacity: 0; }
 #completedShelf .shelf-book[data-measured]::before {
   inset-inline: calc((100% - var(--spine-face-width)) / 2);
   border-radius: 2px;
-  background: var(--spine-finish), var(--spine-color);
+  background: var(--spine-cover-bands, none), var(--spine-finish), var(--spine-color);
   box-shadow: inset 1px 0 #221b2545, 1px 1px 2px #32271f55;
 }
 

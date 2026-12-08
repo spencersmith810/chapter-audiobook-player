@@ -19,6 +19,7 @@
   <script defer src="audio-metadata.js"></script>
   <script defer src="spine-editions.js"></script>
   <script defer src="spine-art.js"></script>
+  <script defer src="spine-palette.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
@@ -209,6 +210,7 @@
         </div>
         <p id="status" class="quiet-copy" role="status"></p>
         <p id="notice" class="quiet-copy">Your audio and progress stay on this device.</p>
+        <button class="text-button" id="switchAudioSource" type="button" hidden>Use local audio</button>
       </section>
 
       <aside id="chaptersView" class="chapter-column" aria-labelledby="chaptersHeading">

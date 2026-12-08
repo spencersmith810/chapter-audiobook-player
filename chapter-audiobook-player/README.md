@@ -6,7 +6,7 @@ Chapter is a personal library for physical books, ebooks, and audiobooks. The [a
 
 1. Open **Library → Add book** and search by title, optionally adding an author. Use an ISBN to find a specific edition.
 2. Choose a match and review the details from Open Library. If a search fails or returns no match, adjust the query, search again, or choose **Enter manually**. Chapter uses a placeholder when a cover is unavailable.
-3. Choose a book type and reading status, then select **Add to library**. Audiobooks appear on the Audiobooks shelf as well as their reading-status shelf. Attach audio while adding an audiobook or open its spine later to attach a file.
+3. Choose a book type and reading status, then select **Add to library**. Chapter uses matching spine artwork when available. Otherwise it typesets the title and author and borrows colors from the published cover when it can. Audiobooks appear on the Audiobooks shelf as well as their reading-status shelf. Attach audio while adding an audiobook or open its spine later to attach a file.
 4. Open a book on **Completed** to see its front cover and save a private star rating or review. Use **Edit book details** to change the entry. Description, categories, publication date, and ISBN are optional under **Additional details**. For an existing audiobook without a reading status, open it and choose **Settings → Edit library entry**.
 
 On the static site, Chapter saves your personal library in the browser on the device and site where you added it. You can reopen the installed static app and add books manually offline. Book lookups and cover art are supplied by [Open Library](https://openlibrary.org/).

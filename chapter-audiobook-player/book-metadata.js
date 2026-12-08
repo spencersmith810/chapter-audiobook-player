@@ -165,11 +165,18 @@ window.chapterBookMetadata = (() => {
     return result.docs.slice(0, resultLimit).map((doc) => normalizeResult(doc, isbnQuery)).filter(Boolean);
   }
 
-  async function findCover({ title, author }, { signal } = {}) {
-    const matches = await search({ title, author }, { signal });
+  async function findCover({ title, author, isbn }, { signal } = {}) {
     const compare = new Intl.Collator('en', { sensitivity: 'base', ignorePunctuation: true }).compare;
-    const exact = matches.filter((match) => (compare(match.title, title) === 0 || compare(match.workTitle, title) === 0)
-      && (!author || compare(match.author, author) === 0));
+    const sameWork = (match) => (compare(match.title, title) === 0 || compare(match.workTitle, title) === 0)
+      && (!author || compare(match.author, author) === 0);
+    const editionIsbn = normalizeIsbn(isbn);
+    if (editionIsbn) {
+      const editions = await search({ isbn: editionIsbn }, { signal });
+      const match = editions.find((entry) => entry.isbn === editionIsbn && entry.coverUrl && sameWork(entry));
+      if (match) return match.coverUrl;
+    }
+    const matches = await search({ title, author }, { signal });
+    const exact = matches.filter(sameWork);
     // A title alone can match multiple works. Prefer a placeholder to an ambiguous cover.
     if (!author && exact.length !== 1) return '';
     return exact.find((match) => match.coverUrl)?.coverUrl ?? '';

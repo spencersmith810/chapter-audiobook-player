@@ -1,7 +1,7 @@
 importScripts('spine-art.js');
 
 const CACHE_PREFIX = 'chapter-shell-';
-const CACHE_NAME = CACHE_PREFIX + 'v22';
+const CACHE_NAME = CACHE_PREFIX + 'v25';
 const scope = new URL(self.registration.scope);
 const indexUrl = new URL('index.html', scope);
 const shellUrls = [
@@ -13,6 +13,7 @@ const shellUrls = [
   new URL('audio-metadata.js', scope),
   new URL('spine-editions.js', scope),
   new URL('spine-art.js', scope),
+  new URL('spine-palette.js', scope),
   new URL('app.js', scope),
   new URL('cover.webp', scope),
   new URL('books.json', scope),
@@ -35,6 +36,7 @@ const shellUrls = [
   new URL('covers/spine-9781649374172.webp', scope),
   new URL('covers/spine-9781649374189.webp', scope),
   new URL('covers/spine-9780786856299.webp', scope),
+  new URL('covers/spine-9780786856862.webp', scope),
   new URL('covers/spine-9781635575620.webp', scope),
   new URL('covers/spine-9781635575583.webp', scope),
   new URL('covers/spine-9781635577990.webp', scope),
