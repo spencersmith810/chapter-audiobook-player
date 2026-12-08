@@ -7,7 +7,7 @@ Chapter is a personal library for physical books, ebooks, and audiobooks. The [a
 1. Open **Library → Add book** and search by title, optionally adding an author. Use an ISBN to find a specific edition.
 2. Choose a match and review the details from Open Library. If a search fails or returns no match, adjust the query, search again, or choose **Enter manually**. Chapter uses a placeholder when a cover is unavailable.
 3. Choose a book type and reading status, then select **Add to library**. Audiobooks appear on the Audiobooks shelf as well as their reading-status shelf. Attach audio while adding an audiobook or open its spine later to attach a file.
-4. Open a book from a reading-status shelf to edit or delete it. For an existing audiobook without a reading status, open it and choose **Settings → Edit library entry**.
+4. Open a book on **Completed** to see its front cover and save a private star rating or review. Use **Edit book details** to change the entry. Description, categories, publication date, and ISBN are optional under **Additional details**. For an existing audiobook without a reading status, open it and choose **Settings → Edit library entry**.
 
 On the static site, Chapter saves your personal library in the browser on the device and site where you added it. You can reopen the installed static app and add books manually offline. Book lookups and cover art are supplied by [Open Library](https://openlibrary.org/).
 
@@ -21,7 +21,9 @@ Open the private Cloudflare address and sign in with your invited email. Your bo
 
 ## Listen to an audiobook
 
-Once an audiobook has audio, tap its spine to open the player. Each audiobook has its own listening position, playback speed, chapter list, and bookmark. Use **Settings** to add chapter timestamps and set the duration. Put one timestamp and name on each line, such as `12:30 Chapter 2`, with increasing timestamps before the total duration.
+Once an audiobook has audio, tap its spine to open the player. **Continue listening** returns to the last book you played and shows its saved chapter and timestamp. On phones, you can pause or resume from the playback bar while browsing your library or chapters.
+
+Chapter reads embedded chapters from supported M4B, M4A, and MP3 files. When adding a book, supported title and author tags fill empty fields for you to review. Existing chapter guides take priority. If you want to replace a guide with embedded markers, choose **Settings → Use embedded chapters**, review the timestamps, and save. You can also enter timestamps manually, one per line, such as `12:30 Chapter 2`.
 
 ## Keep your audio files
 

@@ -1,7 +1,7 @@
 importScripts('spine-art.js');
 
 const CACHE_PREFIX = 'chapter-shell-';
-const CACHE_NAME = CACHE_PREFIX + 'v18';
+const CACHE_NAME = CACHE_PREFIX + 'v22';
 const scope = new URL(self.registration.scope);
 const indexUrl = new URL('index.html', scope);
 const shellUrls = [
@@ -10,6 +10,7 @@ const shellUrls = [
   new URL('library.css', scope),
   new URL('library.js', scope),
   new URL('book-metadata.js', scope),
+  new URL('audio-metadata.js', scope),
   new URL('spine-editions.js', scope),
   new URL('spine-art.js', scope),
   new URL('app.js', scope),

@@ -138,6 +138,7 @@ img.cover-pending { opacity: 0; }
 .bookshelf {
   --shelf-row: 202px;
   --shelf-board: 15px;
+  --spine-scale: .87px;
   --shelf-floor: calc(var(--shelf-row) - var(--shelf-board));
   display: flex;
   flex-wrap: wrap;
@@ -388,7 +389,6 @@ img.cover-pending { opacity: 0; }
 
 #completedShelf:not(:has(> .shelf-empty)) {
   --shelf-row: 246px;
-  --spine-scale: .87px;
   column-gap: 2px;
 }
 
@@ -538,12 +538,18 @@ img.cover-pending { opacity: 0; }
 
 .supplied-spine-art {
   object-fit: contain;
+  object-position: center bottom;
   filter: drop-shadow(1px 2px 2px #32271f66);
+}
+
+/* Make the visible spine use both dimensions of the selected print edition. */
+.shelf-book[data-measured] > .supplied-spine-art {
+  object-fit: fill;
 }
 
 .shelf-book:has(> .supplied-spine-art:not(.cover-pending, [hidden])),
 #completedShelf .shelf-book:has(> .supplied-spine-art:not(.cover-pending, [hidden])) {
-  border-color: transparent;
+  border: 0;
   background: transparent;
   box-shadow: none;
 }
@@ -805,6 +811,97 @@ img.cover-pending { opacity: 0; }
   cursor: progress;
 }
 
+.book-review-dialog { padding: clamp(14px, 4vw, 24px); }
+
+.book-review-header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  align-items: start;
+  gap: 8px clamp(12px, 4vw, 23px);
+  margin-bottom: 20px;
+}
+
+.review-cover {
+  grid-row: 1 / 3;
+  width: clamp(85px, 26vw, 130px);
+  border-radius: 5px 9px 9px 5px;
+  box-shadow: 0 6px 18px #10090580;
+}
+
+.review-close { grid-column: 2; justify-self: end; }
+.review-book-details { grid-column: 2; align-self: center; min-width: 0; }
+.review-book-details h2, #reviewBookAuthor { overflow-wrap: anywhere; }
+#reviewBookAuthor { margin-top: 5px; color: var(--muted); }
+.review-book-details .button { margin-top: 10px; text-align: start; }
+
+.review-rating {
+  min-width: 0;
+  margin: 0 0 13px;
+  padding: 0;
+  border: 0;
+}
+
+.review-rating legend {
+  padding: 0;
+  font-size: .84rem;
+  font-weight: 700;
+}
+
+.review-rating-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 8px;
+}
+
+.review-stars { display: flex; gap: 2px; }
+
+.review-stars label {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border-radius: 6px;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 1.65rem;
+  line-height: 1;
+}
+
+.review-stars label span::before { content: "☆"; }
+.review-stars label:is(:has(input:checked), :has(~ label input:checked)) span::before {
+  color: var(--accent-strong);
+  content: "★";
+}
+
+.review-stars label:has(input:focus-visible) { outline: 2px solid var(--accent-strong); outline-offset: -2px; }
+.review-stars label:hover { background: var(--surface-raised); }
+.review-stars label:has(input:disabled) { cursor: default; }
+
+.review-actions { align-items: center; justify-content: space-between; }
+.review-actions button { margin-inline-start: auto; }
+
+.optional-book-details {
+  margin-block: 4px;
+  padding-inline: 10px;
+  border: 1px solid var(--control-line);
+  border-radius: 8px;
+}
+
+.optional-book-details summary {
+  min-height: 44px;
+  padding-block: 10px;
+  color: var(--text);
+  cursor: pointer;
+  font-size: .84rem;
+  font-weight: 700;
+}
+
+.optional-book-details summary span { color: var(--muted); font-weight: 400; }
+.optional-book-details > .add-book-fields { padding-bottom: 3px; }
+
 .delete-library-book {
   margin-inline-end: auto;
   color: #ffc0af;
@@ -842,9 +939,9 @@ img.cover-pending { opacity: 0; }
 
 @media (max-width: 420px) {
   .book-field-pair { grid-template-columns: 1fr; gap: 5px; }
+  .bookshelf { --spine-scale: .81px; }
   #completedShelf:not(:has(> .shelf-empty)) {
     --shelf-row: 234px;
-    --spine-scale: .81px;
   }
 }
 

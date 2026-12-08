@@ -1,4 +1,4 @@
-// ISBN-specific print references for the Completed shelf. Each row records its measurement source and
+// ISBN-specific print references for bookshelf dimensions. Each row records its measurement source and
 // an optional photograph credit. Goodreads IDs are included when they designate the same edition.
 window.chapterSpineEditions = [
   {
@@ -474,6 +474,15 @@ window.chapterSpineEditions = [
     "artSource": "https://www.ebay.com/itm/168020917345"
   },
   {
+    "isbn": "9781335534606",
+    "isbn10": "1335534601",
+    "referenceTitle": "Common Goal",
+    "referenceAuthor": "Rachel Reid",
+    "heightMm": 203.2,
+    "thicknessMm": 19.3,
+    "dimensionSource": "https://booksrun.com/9781335534606-common-goal-game-changers-4"
+  },
+  {
     "isbn": "9781335534620",
     "isbn10": "1335534628",
     "referenceTitle": "Game Changer",
@@ -490,6 +499,24 @@ window.chapterSpineEditions = [
     "heightMm": 203.2,
     "thicknessMm": 22.86,
     "dimensionSource": "https://www.booksellers.ca/books/heated-rivalry-rachel-reid-9781335534637.html"
+  },
+  {
+    "isbn": "9781335534613",
+    "isbn10": "133553461X",
+    "referenceTitle": "Role Model",
+    "referenceAuthor": "Rachel Reid",
+    "heightMm": 203.2,
+    "thicknessMm": 20.07,
+    "dimensionSource": "https://perkinscovebookshop.com/product/role-model/"
+  },
+  {
+    "isbn": "9781335534644",
+    "isbn10": "1335534644",
+    "referenceTitle": "The Long Game",
+    "referenceAuthor": "Rachel Reid",
+    "heightMm": 203.2,
+    "thicknessMm": 25.4,
+    "dimensionSource": "https://www.target.com/p/-/A-1008947071"
   },
   {
     "isbn": "9781335534590",

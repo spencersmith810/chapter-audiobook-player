@@ -54,6 +54,11 @@ window.chapterBookMetadata = (() => {
     return id ? coverOrigin + '/b/id/' + id + '-M.jpg?default=false' : '';
   }
 
+  function isbnCover(value) {
+    const isbn = normalizeIsbn(value);
+    return isbn ? coverOrigin + '/b/isbn/' + isbn + '-M.jpg?default=false' : '';
+  }
+
   function lookupError(code, message) {
     return Object.assign(new Error(message), { code });
   }
@@ -127,6 +132,7 @@ window.chapterBookMetadata = (() => {
       editionFormat: textList(edition?.format, 1, 80)[0] ?? '',
       requestedIsbn,
       title,
+      workTitle: cleanText(doc.title, 200),
       author: textList(doc.author_name, 8, 200).join(', ').slice(0, 200),
       coverUrl: coverUrl(edition?.cover_i) || coverUrl(doc.cover_i),
       description: '',
@@ -157,6 +163,16 @@ window.chapterBookMetadata = (() => {
 
     const result = await getJson(url, signal, (data) => Array.isArray(data?.docs));
     return result.docs.slice(0, resultLimit).map((doc) => normalizeResult(doc, isbnQuery)).filter(Boolean);
+  }
+
+  async function findCover({ title, author }, { signal } = {}) {
+    const matches = await search({ title, author }, { signal });
+    const compare = new Intl.Collator('en', { sensitivity: 'base', ignorePunctuation: true }).compare;
+    const exact = matches.filter((match) => (compare(match.title, title) === 0 || compare(match.workTitle, title) === 0)
+      && (!author || compare(match.author, author) === 0));
+    // A title alone can match multiple works. Prefer a placeholder to an ambiguous cover.
+    if (!author && exact.length !== 1) return '';
+    return exact.find((match) => match.coverUrl)?.coverUrl ?? '';
   }
 
   async function details(match, { signal } = {}) {
@@ -201,5 +217,5 @@ window.chapterBookMetadata = (() => {
     };
   }
 
-  return { search, details };
+  return { search, details, isbnCover, findCover };
 })();

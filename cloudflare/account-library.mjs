@@ -82,6 +82,10 @@ function normalizeBook(input, id) {
   const sourceUrl = text(input.sourceUrl, 500);
   const categories = input.categories ?? [];
   if (!Array.isArray(categories) || categories.length > 100) fail(400, 'A book has invalid categories.');
+  const { rating } = input;
+  if (rating !== undefined && rating !== null && (!Number.isInteger(rating) || rating < 1 || rating > 5)) {
+    fail(400, 'Choose a rating from 1 to 5 stars, or leave it blank.');
+  }
   const covers = /^https:\/\/covers\.openlibrary\.org\/b\/id\/\d+-[SML]\.jpg(?:\?default=false)?$/;
   const sources = /^https:\/\/(?:openlibrary\.org\/(?:works\/OL\d+W|books\/OL\d+M)|www\.goodreads\.com\/book\/show\/\d+(?:[.-][^?#\s]*)?)$/;
   return {
@@ -92,6 +96,8 @@ function normalizeBook(input, id) {
     publicationDate: text(input.publicationDate, 80),
     isbn: text(input.isbn, 32),
     categories: categories.map((name) => text(name, 300)).filter(Boolean),
+    ...(rating === undefined ? {} : { rating }),
+    ...(input.review === undefined ? {} : { review: text(input.review, 5000) }),
   };
 }
 

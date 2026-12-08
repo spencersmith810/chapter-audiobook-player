@@ -16,6 +16,7 @@
   <link rel="stylesheet" href="library.css">
   <script defer src="library.js"></script>
   <script defer src="book-metadata.js"></script>
+  <script defer src="audio-metadata.js"></script>
   <script defer src="spine-editions.js"></script>
   <script defer src="spine-art.js"></script>
   <script defer src="app.js"></script>
@@ -152,13 +153,14 @@
           <div class="controls" role="group" aria-label="Playback controls">
             <button class="transport-button skip-chapter" id="prev" type="button" aria-label="Previous chapter" title="Previous chapter"><svg class="icon" aria-hidden="true"><use href="#i-prev"></use></svg></button>
             <button class="transport-button skip-seconds" id="back" type="button" aria-label="Rewind 15 seconds" title="Rewind 15 seconds"><svg class="icon" aria-hidden="true"><use href="#i-rewind"></use></svg><span aria-hidden="true">15</span></button>
-            <button class="transport-button play-button" id="play" type="button" aria-label="Play">
+            <button class="transport-button play-button" id="play" type="button" aria-label="Choose audio to listen">
               <svg class="icon play-icon" aria-hidden="true"><use href="#i-play"></use></svg>
               <svg class="icon pause-icon" aria-hidden="true"><use href="#i-pause"></use></svg>
             </button>
             <button class="transport-button skip-seconds" id="forward" type="button" aria-label="Forward 30 seconds" title="Forward 30 seconds"><svg class="icon" aria-hidden="true"><use href="#i-forward"></use></svg><span aria-hidden="true">30</span></button>
             <button class="transport-button skip-chapter" id="next" type="button" aria-label="Next chapter" title="Next chapter"><svg class="icon" aria-hidden="true"><use href="#i-next"></use></svg></button>
           </div>
+          <p class="play-action" id="playAction" aria-hidden="true">Choose audio to listen</p>
 
           <div class="playback-options">
             <div class="select-wrap">
@@ -246,6 +248,7 @@
           <p id="formMessage" role="status" class="quiet-copy"></p>
           <div class="settings-actions">
             <button class="button accent-button" id="saveBook" type="button">Save book details</button>
+            <button class="button" id="useEmbeddedChapters" type="button" hidden>Use embedded chapters</button>
             <button class="button" id="resume" type="button">Go to Chapter 9</button>
             <button class="button" id="resetBook" type="button">Restore Common Goal</button>
             <button class="button" id="clearAudio" type="button">Remove saved audio</button>
@@ -259,6 +262,46 @@
       <input id="file" type="file" accept="audio/*,.mp3,.m4a,.m4b,.wav,.aac,.ogg,.flac" hidden>
       <noscript><p>Enable JavaScript to use the audiobook player.</p></noscript>
     </main>
+    <dialog class="add-book-dialog book-review-dialog" id="bookReviewDialog" aria-labelledby="reviewBookTitle">
+      <form id="bookReviewForm">
+        <header class="book-review-header">
+          <span class="library-cover review-cover">
+            <span class="book-cover-placeholder" aria-hidden="true"><svg class="icon"><use href="#i-book"></use></svg></span>
+            <img id="reviewBookCover" alt="" hidden>
+          </span>
+          <button class="button review-close" id="closeBookReview" type="button">Close</button>
+          <div class="review-book-details">
+            <h2 id="reviewBookTitle" tabindex="-1" autofocus></h2>
+            <p id="reviewBookAuthor"></p>
+            <button class="button" id="editReviewedBook" type="button">Edit book details</button>
+          </div>
+        </header>
+
+        <fieldset class="review-rating">
+          <legend>Your rating</legend>
+          <div class="review-rating-row">
+            <div class="review-stars">
+              <label><input class="sr-only" type="radio" name="rating" value="1" aria-label="1 star"><span aria-hidden="true"></span></label>
+              <label><input class="sr-only" type="radio" name="rating" value="2" aria-label="2 stars"><span aria-hidden="true"></span></label>
+              <label><input class="sr-only" type="radio" name="rating" value="3" aria-label="3 stars"><span aria-hidden="true"></span></label>
+              <label><input class="sr-only" type="radio" name="rating" value="4" aria-label="4 stars"><span aria-hidden="true"></span></label>
+              <label><input class="sr-only" type="radio" name="rating" value="5" aria-label="5 stars"><span aria-hidden="true"></span></label>
+            </div>
+            <button class="text-button" id="clearBookRating" type="button" disabled>Clear rating</button>
+          </div>
+        </fieldset>
+
+        <div class="add-book-fields">
+          <label for="bookReviewText">Your review <span>(optional)</span></label>
+          <textarea id="bookReviewText" name="review" rows="4" maxlength="5000" placeholder="What did you think of this book?"></textarea>
+        </div>
+        <footer class="add-book-actions review-actions">
+          <p id="bookReviewStatus" class="add-book-message" role="status"></p>
+          <button class="button accent-button" id="saveBookReview" type="submit">Save review</button>
+        </footer>
+      </form>
+    </dialog>
+
     <dialog class="add-book-dialog" id="addBookDialog" aria-labelledby="addBookHeading">
       <header class="book-dialog-header">
         <h2 id="addBookHeading" tabindex="-1">Add a book</h2>
@@ -308,23 +351,6 @@
           <label for="newBookAuthor">Author</label>
           <input id="newBookAuthor" name="author" type="text" maxlength="200">
 
-          <label for="newBookDescription">Description</label>
-          <textarea id="newBookDescription" name="description" rows="3" maxlength="5000"></textarea>
-
-          <label for="newBookCategories">Categories</label>
-          <textarea id="newBookCategories" name="categories" rows="2" maxlength="1000" placeholder="One category per line"></textarea>
-
-          <div class="book-field-pair">
-            <div class="book-field">
-              <label for="newBookPublicationDate">Publication date</label>
-              <input id="newBookPublicationDate" name="publicationDate" type="text" maxlength="80" placeholder="Year or date">
-            </div>
-            <div class="book-field">
-              <label for="newBookIsbn">ISBN</label>
-              <input id="newBookIsbn" name="isbn" type="text" maxlength="32" spellcheck="false">
-            </div>
-          </div>
-
           <div class="book-field-pair">
             <div class="book-field">
               <label for="newBookType">Book type</label>
@@ -350,6 +376,26 @@
             <label for="newBookAudio">Audiobook file <span>(optional)</span></label>
             <input id="newBookAudio" name="audio" type="file" accept="audio/*,.mp3,.m4a,.m4b,.wav,.aac,.ogg,.flac">
           </div>
+
+          <details class="optional-book-details" id="optionalBookDetails">
+            <summary>Additional details <span>(optional)</span></summary>
+            <div class="add-book-fields">
+              <label for="newBookDescription">Description</label>
+              <textarea id="newBookDescription" name="description" rows="3" maxlength="5000"></textarea>
+              <label for="newBookCategories">Categories</label>
+              <textarea id="newBookCategories" name="categories" rows="2" maxlength="1000" placeholder="One category per line"></textarea>
+              <div class="book-field-pair">
+                <div class="book-field">
+                  <label for="newBookPublicationDate">Publication date</label>
+                  <input id="newBookPublicationDate" name="publicationDate" type="text" maxlength="80" placeholder="Year or date">
+                </div>
+                <div class="book-field">
+                  <label for="newBookIsbn">ISBN</label>
+                  <input id="newBookIsbn" name="isbn" type="text" maxlength="32" spellcheck="false">
+                </div>
+              </div>
+            </div>
+          </details>
         </div>
         <p id="addBookMessage" class="add-book-message" role="status"></p>
         <div class="add-book-actions">
@@ -360,20 +406,32 @@
       </form>
     </dialog>
 
-    <nav class="phone-nav" id="phoneNav" aria-label="App navigation">
-      <button type="button" data-phone-target="library" aria-current="page" aria-controls="libraryView">
-        <svg class="icon" aria-hidden="true"><use href="#i-shelf"></use></svg><span>Library</span>
-      </button>
-      <button type="button" data-phone-target="listen" aria-controls="player">
-        <svg class="icon" aria-hidden="true"><use href="#i-headphones"></use></svg><span>Listen</span>
-      </button>
-      <button type="button" data-phone-target="chapters" aria-controls="chaptersView">
-        <svg class="icon" aria-hidden="true"><use href="#i-list"></use></svg><span>Chapters</span>
-      </button>
-      <button type="button" data-phone-target="settings" aria-controls="settings">
-        <svg class="icon" aria-hidden="true"><use href="#i-settings"></use></svg><span>Settings</span>
-      </button>
-    </nav>
+    <div class="phone-dock">
+      <div class="mini-player" id="miniPlayer" role="group" aria-label="Playback" hidden>
+        <button class="mini-listen" id="miniListen" type="button" aria-controls="player">
+          <span id="miniTitle"></span>
+          <span id="miniChapter"></span>
+        </button>
+        <button class="mini-play" id="miniPlay" type="button" aria-label="Play">
+          <svg class="icon play-icon" aria-hidden="true"><use href="#i-play"></use></svg>
+          <svg class="icon pause-icon" aria-hidden="true"><use href="#i-pause"></use></svg>
+        </button>
+      </div>
+      <nav class="phone-nav" id="phoneNav" aria-label="App navigation">
+        <button type="button" data-phone-target="library" aria-current="page" aria-controls="libraryView">
+          <svg class="icon" aria-hidden="true"><use href="#i-shelf"></use></svg><span>Library</span>
+        </button>
+        <button type="button" data-phone-target="listen" aria-controls="player">
+          <svg class="icon" aria-hidden="true"><use href="#i-headphones"></use></svg><span>Listen</span>
+        </button>
+        <button type="button" data-phone-target="chapters" aria-controls="chaptersView">
+          <svg class="icon" aria-hidden="true"><use href="#i-list"></use></svg><span>Chapters</span>
+        </button>
+        <button type="button" data-phone-target="settings" aria-controls="settings">
+          <svg class="icon" aria-hidden="true"><use href="#i-settings"></use></svg><span>Settings</span>
+        </button>
+      </nav>
+    </div>
   </div>
 </body>
 </html>

@@ -11,6 +11,9 @@ const coverImage = document.querySelector('[data-preset-art]');
 const presetCover = coverImage.getAttribute('src');
 const coverUrls = new Map();
 const activeBookKey = 'chapter-active-book-v1';
+const listenedBookKey = 'chapter-last-listened-v1';
+const audioMetadata = window.chapterAudioMetadata;
+const fileMetadata = new WeakMap();
 const speed = byId('speed');
 const sleep = byId('sleep');
 const scrubber = byId('seek');
@@ -57,8 +60,10 @@ const spineLettering = ['classic', 'bold', 'stacked', 'quiet'];
 const spineDetails = ['rules', 'seal', 'stripe', 'plain'];
 const printSpineEditions = window.chapterSpineEditions ?? [];
 const suppliedSpineArt = new Map((window.chapterSuppliedSpineArt ?? []).flatMap(([author, title, slug, width, aliases = []]) => {
-  const art = { url: `covers/spine-art-${slug}.webp`, ratio: width / 800 };
-  return [author].flat().flatMap((name) => [title, ...aliases].map((label) => [seriesBookKey(label, name), art]));
+  const authors = Array.isArray(author) ? author : [author];
+  const reference = printSpineReference({ title, author: authors[0] });
+  const art = { url: `covers/spine-art-${slug}.webp`, ratio: width / 800, heightMm: reference?.heightMm };
+  return authors.flatMap((name) => [title, ...aliases].map((label) => [seriesBookKey(label, name), art]));
 }));
 const seriesCatalog = [
   ['Death-Cast', 'Adam Silvera', ['They Both Die at the End', 'The First to Die at the End', 'The Survivor Wants to Die at the End']],
@@ -91,6 +96,9 @@ const bookSearchStatus = byId('bookSearchStatus');
 const bookSearchResults = byId('bookSearchResults');
 const bookEditorStatus = byId('addBookMessage');
 const bookType = byId('newBookType');
+const reviewDialog = byId('bookReviewDialog');
+const reviewForm = byId('bookReviewForm');
+const ratingControls = [...reviewForm.querySelectorAll('input[name="rating"]')];
 const preset = {
   title: 'Common Goal',
   author: 'Rachel Reid',
@@ -136,7 +144,13 @@ let incompleteMatch = null;
 let lookup = null;
 let dialogReturnFocus = null;
 let dialogAnnouncement = '';
-let book, position, bookmark, fileKey;
+let reviewEntry = null;
+let reviewTrigger = null;
+let reviewCoverLookup = null;
+let savingReview = false;
+let book, position, bookmark, fileKey, audioGuide;
+let lastListenedId;
+let previewPosition = null;
 let activeIndex = -2;
 let chapterRows = [];
 let source = null;
@@ -204,14 +218,21 @@ function readProgress(entry) {
 }
 
 function playbackBook(entry, saved = readProgress(entry)) {
-  if (entry.format) return entry.book; // The catalog is authoritative for new and edited entries.
   const placeholder = saved.book?.chapters?.length === 1 && saved.book.chapters[0]?.name === 'Full audiobook';
-  return isValidBook(saved.book) && !(placeholder && entry.book.chapters?.length > 1) ? saved.book : entry.book;
+  // For typed books, explicit library edits take precedence over device-local playback data.
+  let details = entry.book;
+  if (!entry.format && isValidBook(saved.book) && !(placeholder && hasChapterGuide(entry.book))) details = saved.book;
+  if (!hasChapterGuide(details) && saved.audioGuide) {
+    const detected = { ...details, duration: saved.audioGuide.duration, chapters: saved.audioGuide.chapters };
+    if (isValidBook(detected)) return detected;
+  }
+  return details;
 }
 
 function loadProgress(entry) {
   const saved = readProgress(entry);
   book = playbackBook(entry, saved);
+  audioGuide = book.chapters === saved.audioGuide?.chapters ? saved.audioGuide : null;
   position = Number.isFinite(saved.position) ? Math.max(0, saved.position)
     : entry.id === originalId && sameBook(book, preset) ? presetPosition : 0;
   bookmark = Number.isFinite(saved.bookmark) && saved.bookmark >= 0 ? saved.bookmark : null;
@@ -224,7 +245,7 @@ function saveProgress() {
   if (libraryScope === null) return;
   try {
     localStorage.setItem(progressKey(activeEntry.id), JSON.stringify({
-      book, position, speed: Number(speed.value), fileKey, bookmark,
+      book, position, speed: Number(speed.value), fileKey, bookmark, audioGuide,
     }));
   } catch {
     if (!storageWarning) {
@@ -256,7 +277,8 @@ function duration() {
 }
 
 function chapterIndexAt(time) {
-  return book.chapters.findLastIndex((chapter) => chapter.at <= time);
+  const total = duration();
+  return book.chapters.findLastIndex((chapter) => chapter.at <= time && chapter.at < total);
 }
 
 function chapterEnd(index) {
@@ -275,28 +297,29 @@ function sameBook(first, second) {
     && first.author.toLowerCase() === second.author.toLowerCase();
 }
 
+function renderScrubber(elapsed, total) {
+  scrubber.max = Math.ceil(total);
+  scrubber.value = elapsed;
+  scrubber.style.setProperty('--seek-fill', `${elapsed / total * 100}%`);
+  byId('elapsed').textContent = formatTime(elapsed);
+  scrubber.setAttribute('aria-valuetext', `${formatTime(elapsed)} of ${formatTime(total)}`);
+}
+
 function updateProgress() {
   const total = duration();
   const elapsed = Math.min(position, total);
   const index = chapterIndexAt(elapsed);
-  const bookPercent = elapsed / total * 100;
-
-  scrubber.max = total;
-  scrubber.value = elapsed;
-  scrubber.style.setProperty('--seek-fill', `${bookPercent}%`);
-  byId('elapsed').textContent = formatTime(elapsed);
+  if (previewPosition === null) renderScrubber(elapsed, total);
   byId('total').textContent = formatTime(total);
-  scrubber.setAttribute('aria-valuetext', `${formatTime(elapsed)} of ${formatTime(total)}`);
   const remaining = (total - elapsed) / Number(speed.value);
   byId('remaining').textContent = `${formatRemaining(remaining)} left`;
   if (document.documentElement.dataset.view === 'library' && source?.ready) {
-    const resumeLabel = `Resume at ${formatTime(elapsed)}`;
-    const continuePosition = byId('continueBookPosition');
-    if (continuePosition.textContent !== resumeLabel) continuePosition.textContent = resumeLabel;
+    if (byId('continueBook').dataset.bookId === activeEntry.id) renderContinuePosition(activeEntry);
   }
+  renderPlayControl(elapsed, total);
   byId('prev').disabled = elapsed <= 0;
   byId('back').disabled = elapsed <= 0;
-  byId('next').disabled = elapsed >= total;
+  byId('next').disabled = (book.chapters[index + 1]?.at ?? total) >= total;
   byId('forward').disabled = elapsed >= total;
 
   if (index !== activeIndex) updateActiveChapter(index, total);
@@ -310,7 +333,9 @@ function updateActiveChapter(index, total) {
   const current = chapterRows[index];
   current?.classList.add('active');
   current?.setAttribute('aria-current', 'true');
-  byId('currentChapter').textContent = book.chapters[index]?.name ?? 'Opening';
+  const name = book.chapters[index]?.name ?? 'Opening';
+  byId('currentChapter').textContent = name;
+  byId('miniChapter').textContent = name;
   byId('currentChapterNumber').hidden = index < 0;
   byId('currentChapterNumber').textContent = index < 0
     ? ''
@@ -402,17 +427,22 @@ function renderBook() {
   byId('player').classList.remove('no-cover');
   displayCover(coverImage, artwork, () => byId('player').classList.add('no-cover'));
   byId('title').textContent = book.title;
+  byId('miniTitle').textContent = book.title;
   byId('author').textContent = book.author;
   byId('author').hidden = !book.author;
   if (document.documentElement.dataset.view !== 'library') document.title = `${book.title} — Chapter`;
   byId('editTitle').value = book.title;
   byId('editAuthor').value = book.author;
   byId('editDuration').value = formatTime(book.duration);
-  byId('editChapters').value = book.chapters.map((chapter) => `${formatTime(chapter.at)} ${chapter.name}`).join('\n');
+  byId('editChapters').value = formatChapterGuide(book.chapters);
   renderChapters();
   renderBookmark();
   updateNotice();
   updatePresetButton();
+}
+
+function formatChapterGuide(chapters) {
+  return chapters.map(({ at, name }) => `${formatTime(at)} ${name}`).join('\n');
 }
 
 function updatePresetButton() {
@@ -463,7 +493,8 @@ function previousChapter() {
 }
 
 function nextChapter() {
-  seek(book.chapters[chapterIndexAt(position) + 1]?.at ?? duration());
+  const next = book.chapters[chapterIndexAt(position) + 1];
+  if (next && next.at < duration()) seek(next.at);
 }
 
 function setStatus(message) {
@@ -514,6 +545,35 @@ function audioRecord(file) {
   return { blob: file, name: file.name, key: `${file.name}|${file.size}|${file.lastModified}` };
 }
 
+function readFileMetadata(file) {
+  if (!fileMetadata.has(file)) fileMetadata.set(file, audioMetadata.read(file));
+  return fileMetadata.get(file);
+}
+
+function hasChapterGuide(details) {
+  return details.chapters?.length > 1 || Boolean(details.chapters?.[0] && details.chapters[0].name !== 'Full audiobook');
+}
+
+function applyAudioGuide(track) {
+  const measured = audio.duration;
+  track.chapters = audioMetadata.guide(track.record.metadata, measured);
+  const canFillGuide = !hasChapterGuide(book);
+  track.usedEmbeddedChapters = canFillGuide && track.chapters.length > 0;
+  byId('useEmbeddedChapters').hidden = !track.chapters.length || canFillGuide
+    || (track.chapters.length === book.chapters.length && track.chapters.every((chapter, index) =>
+      chapter.at === book.chapters[index].at && chapter.name === book.chapters[index].name));
+  if (!canFillGuide) return;
+  audioGuide = {
+    duration: Math.ceil(measured),
+    chapters: track.chapters.length ? track.chapters : [{ at: 0, name: 'Full audiobook' }],
+  };
+  const durationField = byId('editDuration');
+  const chapterField = byId('editChapters');
+  if (durationField.value === formatTime(book.duration)) durationField.value = formatTime(audioGuide.duration);
+  if (chapterField.value === formatChapterGuide(book.chapters)) chapterField.value = formatChapterGuide(audioGuide.chapters);
+  book = { ...book, ...audioGuide };
+}
+
 async function importAudio(file) {
   if (!file || libraryScope === null || removingAudio || removingBook) return;
   const record = audioRecord(file);
@@ -524,6 +584,7 @@ async function importAudio(file) {
   cancelProbe?.();
   setStatus(`Checking ${file.name}…`);
   const url = URL.createObjectURL(file);
+  const metadata = readFileMetadata(file);
   try {
     await checkAudio(url);
   } catch {
@@ -535,6 +596,7 @@ async function importAudio(file) {
     }
     return;
   }
+  record.metadata = await metadata;
   if (id !== operation) {
     URL.revokeObjectURL(url);
     return;
@@ -547,6 +609,8 @@ function attachAudio(record, url, id, persist, message) {
   const fallback = source?.ready ? source : source?.fallback;
   if (source && source !== fallback) URL.revokeObjectURL(source.url);
   source = { bookId: activeEntry.id, record, url, id, persist, message, fallback, ready: false };
+  previewPosition = null;
+  byId('useEmbeddedChapters').hidden = true;
   if (timer) clearTimer('Sleep timer canceled when audio changed.');
   setStatus(`Opening ${record.name}…`);
   audio.src = url;
@@ -570,6 +634,7 @@ async function onAudioReady() {
   }
   fileKey = track.record.key;
   audio.playbackRate = Number(speed.value);
+  applyAudioGuide(track);
   seek(position);
   renderChapters();
   if (!track.persist) centerCurrentChapter();
@@ -579,6 +644,18 @@ async function onAudioReady() {
   updatePresetButton();
   updateMediaMetadata();
   updateMediaPosition();
+  updatePlaybackButton();
+  if (track.record.blob && track.record.metadata === undefined) {
+    // Older saved files can use embedded tags without reimporting the audio.
+    void readFileMetadata(track.record.blob).then((metadata) => {
+      if (source !== track || !metadata) return;
+      track.record.metadata = metadata;
+      applyAudioGuide(track);
+      renderChapters();
+      updateNotice();
+      saveProgress();
+    });
+  }
 
   if (!track.persist || removingAudio) {
     if (track.id === operation) setStatus(track.message ?? 'Saved audio is ready to play.');
@@ -590,7 +667,10 @@ async function onAudioReady() {
   try {
     await libraryStore.writeAudio(track.bookId, track.record);
     requestPersistentStorage();
-    if (track.id === operation && source === track) setStatus('Audio saved on this device for offline listening.');
+    if (track.id === operation && source === track) {
+      const chapters = track.usedEmbeddedChapters ? ` Imported ${track.chapters.length} embedded chapter markers.` : '';
+      setStatus(`Audio saved on this device for offline listening.${chapters}`);
+    }
   } catch {
     if (track.id === operation && source === track) {
       setStatus('Audio ready. This browser couldn’t save a local copy. Reimport the file next time to resume.');
@@ -618,6 +698,8 @@ function detachAudio() {
   audio.pause();
   const oldSource = source;
   source = null;
+  previewPosition = null;
+  byId('useEmbeddedChapters').hidden = true;
   audio.removeAttribute('src');
   audio.load();
   if (oldSource) URL.revokeObjectURL(oldSource.url);
@@ -692,7 +774,8 @@ async function playAudio() {
   if (audio.ended || position >= duration()) seek(0);
   try {
     await audio.play();
-  } catch {
+  } catch (error) {
+    if (error.name === 'AbortError') return; // Pausing or switching sources can cancel a pending play().
     if (source === track && track.id === operation) {
       setStatus('Playback couldn’t start. Try Play again or select the audio file again.');
     }
@@ -702,10 +785,30 @@ async function playAudio() {
 function updatePlaybackButton() {
   const playing = Boolean(source?.ready && !audio.paused && !audio.ended);
   byId('player').classList.toggle('is-playing', playing);
-  byId('play').setAttribute('aria-label', playing ? 'Pause' : 'Play');
+  byId('miniPlayer').hidden = !source?.ready;
+  byId('miniPlayer').classList.toggle('is-playing', playing);
+  renderPlayControl(Math.min(position, duration()), duration());
   if ('mediaSession' in navigator) {
     navigator.mediaSession.playbackState = source?.ready ? (playing ? 'playing' : 'paused') : 'none';
   }
+}
+
+function renderPlayControl(elapsed, total) {
+  const playing = source?.ready && !audio.paused && !audio.ended;
+  let label = 'Choose audio to listen';
+  if (playing) label = 'Pause';
+  else if (source && !source.ready) label = 'Opening audio…';
+  else if (source?.ready) {
+    if (elapsed >= total) label = 'Play from beginning';
+    else if (elapsed >= 1) label = `Resume at ${formatTime(elapsed)}`;
+    else label = 'Play';
+  } else if (activeEntry.streamUrl) label = 'Reconnect audio';
+  for (const id of ['play', 'miniPlay']) {
+    const button = byId(id);
+    if (button.getAttribute('aria-label') !== label) button.setAttribute('aria-label', label);
+  }
+  const caption = byId('playAction');
+  if (caption.textContent !== label) caption.textContent = label;
 }
 
 function updateFromAudio(forceSave = false) {
@@ -841,6 +944,7 @@ async function saveBookDetails() {
       activeEntry = updated;
     }
     book = nextBook;
+    audioGuide = null;
     if (timer?.chapter !== undefined) clearTimer('Chapter sleep timer canceled.');
     seek(position);
     renderBook();
@@ -920,11 +1024,15 @@ function completedPrintEdition(entry) {
   if (isbn || match || entry.format === 'physical') return match;
 
   // The import often identifies the work but leaves its format unknown.
-  const sameText = (first, second) => shelfOrder.compare(first.trim(), second) === 0;
-  const reference = printSpineEditions.find((edition) => edition.referenceTitle
-    && sameText(entry.book.title, edition.referenceTitle)
-    && sameText(entry.book.author, edition.referenceAuthor));
+  const reference = printSpineReference(entry.book);
   return reference && { ...reference, isReference: true };
+}
+
+function printSpineReference({ title, author }) {
+  const sameText = (first, second) => shelfOrder.compare(first.trim(), second) === 0;
+  return printSpineEditions.find((edition) => edition.referenceTitle
+    && sameText(title, edition.referenceTitle)
+    && sameText(author, edition.referenceAuthor));
 }
 
 function printMeasurements(edition) {
@@ -952,6 +1060,7 @@ function shelfSpine(entry, details, open, current = false, completed = false) {
   const format = bookFormat(entry);
   const printEdition = completedPrintEdition(entry);
   const suppliedArt = findSuppliedSpineArt(details, printEdition);
+  const referenceHeight = printEdition?.heightMm ?? suppliedArt?.heightMm;
   const author = details.author ? ` by ${details.author}` : '';
   const label = `${details.title}${author}${format ? ` · ${bookFormats[format]}` : ''}`;
 
@@ -963,7 +1072,10 @@ function shelfSpine(entry, details, open, current = false, completed = false) {
   slot.style.setProperty('--spine-ink', finish.ink);
   slot.style.setProperty('--spine-stamp', finish.stamp);
   slot.style.setProperty('--spine-width', `${generatedWidth}px`);
-  slot.style.setProperty('--spine-height', `${generatedHeight}px`);
+  const spineHeight = referenceHeight
+    ? `calc(${referenceHeight} * var(--spine-scale))`
+    : `${generatedHeight}px`;
+  slot.style.setProperty('--spine-height', spineHeight);
   if (suppliedArt && !printEdition) {
     slot.style.setProperty('--spine-art-ratio', suppliedArt.ratio);
     slot.style.setProperty('--spine-width', 'var(--spine-art-width)');
@@ -996,9 +1108,8 @@ function shelfSpine(entry, details, open, current = false, completed = false) {
   }
 
   if (printEdition) {
-    const { heightMm, thicknessMm } = printEdition;
+    const { thicknessMm } = printEdition;
     spine.dataset.measured = '';
-    slot.style.setProperty('--spine-height', `calc(${heightMm} * var(--spine-scale))`);
     slot.style.setProperty('--spine-face-width', `calc(${thicknessMm} * var(--spine-scale))`);
     slot.style.setProperty('--spine-width', 'var(--spine-face-width)');
     const measurements = printMeasurements(printEdition);
@@ -1082,7 +1193,8 @@ function completedShelfItems(entries, makeSpine) {
 function renderReadingShelf(status, shelfId) {
   const shelf = byId(shelfId);
   const entries = addedBooks.filter((entry) => entry.readingStatus === status);
-  const makeSpine = (entry) => shelfSpine(entry, entry.book, (spine) => openBookEditor(entry, spine),
+  const open = status === 'completed' ? openBookReview : openBookEditor;
+  const makeSpine = (entry) => shelfSpine(entry, entry.book, (spine) => open(entry, spine),
     false, status === 'completed');
   const items = status === 'completed' ? completedShelfItems(entries, makeSpine)
     : entries.sort((first, second) => compareShelfBooks(first.book, second.book)).map(makeSpine);
@@ -1117,19 +1229,58 @@ function renderShelf() {
 }
 
 function renderContinueBook() {
-  byId('continueBook').hidden = !libraryReady || (!fileKey && !source?.ready);
-  displayCover(byId('continueBookCover'), bookArt(activeEntry, book));
-  byId('continueBookTitle').textContent = book.title;
-  byId('continueBookPosition').textContent = `Resume at ${formatTime(position)}`;
+  const button = byId('continueBook');
+  const last = [originalEntry, ...addedBooks, ...presetBooks, ...hostedBooks].find(({ id }) => id === lastListenedId);
+  const entry = last && canOpenPlayer(last) ? last : activeEntry;
+  const current = entry.id === activeEntry.id;
+  const saved = readProgress(entry);
+  const hasAudio = current ? fileKey || source?.ready : saved.fileKey || entry.streamUrl;
+  button.hidden = !libraryReady || (!hasAudio && entry.id !== lastListenedId);
+  button.dataset.bookId = entry.id;
+  if (button.hidden) return;
+  const details = current ? book : playbackBook(entry, saved);
+  displayCover(byId('continueBookCover'), bookArt(entry, details));
+  byId('continueBookTitle').textContent = details.title;
+  renderContinuePosition(entry, saved);
+}
+
+function renderContinuePosition(entry, saved) {
+  const current = entry.id === activeEntry.id;
+  const state = saved ?? (current ? {} : readProgress(entry));
+  const details = current ? book : playbackBook(entry, state);
+  const total = current ? duration() : details.duration;
+  const savedPosition = Number.isFinite(state.position) ? state.position : 0;
+  const elapsed = Math.max(0, Math.min(current ? position : savedPosition, total));
+  const chapter = details.chapters.findLast(({ at }) => at <= elapsed && at < total);
+  const hasAudio = (current ? fileKey || source?.ready : state.fileKey) || entry.streamUrl;
+  let label = elapsed >= total ? 'Finished · Play again' : formatTime(elapsed);
+  if (elapsed < total && chapter && chapter.name !== 'Full audiobook') label = `${chapter.name} · ${label}`;
+  if (!hasAudio) label += ' · Reattach audio';
+  const display = byId('continueBookPosition');
+  if (display.textContent !== label) display.textContent = label;
+}
+
+function bookSelectionKey(key) {
+  return libraryScope ? `${key}:${libraryScope}` : key;
 }
 
 function rememberActiveBook(id) {
   try {
-    const key = libraryScope ? `${activeBookKey}:${libraryScope}` : activeBookKey;
-    if (libraryScope !== null) localStorage.setItem(key, id);
+    if (libraryScope !== null) localStorage.setItem(bookSelectionKey(activeBookKey), id);
   } catch {
     // Per-book playback can continue when the last selection cannot be saved.
   }
+}
+
+function rememberListening(id) {
+  if (lastListenedId === id) return;
+  lastListenedId = id;
+  try {
+    if (libraryScope !== null) localStorage.setItem(bookSelectionKey(listenedBookKey), lastListenedId);
+  } catch {
+    // Keep the current session's Continue card even if browser storage is unavailable.
+  }
+  if (document.documentElement.dataset.view === 'library') renderContinueBook();
 }
 
 function activateBook(entry) {
@@ -1206,8 +1357,10 @@ async function initializeLibrary() {
     const account = hostedPath ? await deviceLibrary.connectAccount() : null;
     if (account) libraryStore = account;
     libraryScope = account?.accountId ?? '';
-    const key = libraryScope ? `${activeBookKey}:${libraryScope}` : activeBookKey;
-    try { lastId = localStorage.getItem(key); } catch { /* The account library still works. */ }
+    try {
+      lastId = localStorage.getItem(bookSelectionKey(activeBookKey));
+      lastListenedId = localStorage.getItem(bookSelectionKey(listenedBookKey));
+    } catch { /* The account library still works. */ }
     addedBooks = (account?.books ?? await deviceLibrary.list()).filter((entry) =>
       typeof entry?.id === 'string' && entry.id !== originalId
       && typeof entry.book?.title === 'string' && entry.book.title.trim() && typeof entry.book.author === 'string');
@@ -1238,6 +1391,8 @@ async function initializeLibrary() {
     if (selected) activateBook(selected);
     else void restoreAudio();
   }
+  const previous = selected ?? originalEntry;
+  if (!lastListenedId && readProgress(previous).fileKey) rememberListening(previous.id);
   renderShelf();
 }
 
@@ -1386,6 +1541,7 @@ function showBookDetails(metadata) {
   chosenMetadata = metadata;
   incompleteMatch = null;
   bookEditor.reset();
+  byId('optionalBookDetails').open = false;
   for (const [id, value] of Object.entries(metadataFields(metadata))) byId(id).value = value;
   bookType.value = editingEntry ? bookFormat(editingEntry) ?? '' : '';
   bookType.required = !editingEntry || bookFormat(editingEntry) !== null;
@@ -1420,6 +1576,85 @@ function openBookEditor(entry, trigger) {
   }
   bookDialog.showModal();
   byId(entry ? 'newBookTitle' : 'searchBookTitle').focus();
+}
+
+function renderReviewCover(entry) {
+  const controller = new AbortController();
+  reviewCoverLookup = controller;
+  const { signal } = controller;
+  const image = byId('reviewBookCover');
+  image.alt = `Front cover of ${entry.book.title}`;
+  const bundled = [...presetBooks, ...hostedBooks].find(({ book }) => sameBook(book, entry.book));
+  const metadata = window.chapterBookMetadata;
+  const isbnCover = metadata.isbnCover(entry.isbn || completedPrintEdition(entry)?.isbn);
+  const candidates = [...new Set([bookArt(entry), bundled?.coverUrl, isbnCover].filter(Boolean))];
+
+  function tryNextCover() {
+    if (signal.aborted) return;
+    const next = candidates.shift();
+    if (next) {
+      displayCover(image, next, tryNextCover);
+    } else {
+      void metadata.findCover(entry.book, { signal }).then((cover) => {
+        if (cover && !signal.aborted) displayCover(image, cover);
+      }).catch(() => {
+        // A missing or unavailable cover must not get in the way of reading or saving a review.
+      });
+    }
+  }
+
+  displayCover(image, '');
+  tryNextCover();
+}
+
+function openBookReview(entry, trigger) {
+  if (reviewDialog.open || bookDialog.open || !libraryReady) return;
+  reviewEntry = addedBooks.find(({ id }) => id === entry.id);
+  if (!reviewEntry) return;
+  reviewTrigger = trigger;
+  const { book, rating, review } = reviewEntry;
+  byId('reviewBookTitle').textContent = book.title;
+  byId('reviewBookAuthor').textContent = book.author;
+  byId('reviewBookAuthor').hidden = !book.author;
+  byId('bookReviewText').value = typeof review === 'string' ? review : '';
+  byId('bookReviewStatus').textContent = '';
+  for (const radio of ratingControls) radio.checked = Number(radio.value) === rating;
+  updateReviewControls();
+  reviewDialog.showModal();
+  reviewDialog.scrollTop = 0;
+  byId('reviewBookTitle').focus({ preventScroll: true });
+  renderReviewCover(reviewEntry);
+}
+
+function updateReviewControls() {
+  for (const radio of ratingControls) radio.disabled = savingReview;
+  byId('clearBookRating').disabled = savingReview || !ratingControls.some((radio) => radio.checked);
+  byId('bookReviewText').readOnly = savingReview;
+  for (const id of ['closeBookReview', 'editReviewedBook', 'saveBookReview']) byId(id).disabled = savingReview;
+}
+
+async function saveBookReview(event) {
+  event.preventDefault();
+  if (!reviewEntry || savingReview) return;
+  const { id } = reviewEntry;
+  const selected = ratingControls.find((radio) => radio.checked);
+  const rating = selected ? Number(selected.value) : null;
+  const review = byId('bookReviewText').value.trim();
+  const status = byId('bookReviewStatus');
+  savingReview = true;
+  updateReviewControls();
+  status.textContent = 'Saving review…';
+  try {
+    reviewEntry = await libraryStore.update(id, { rating, review });
+    replacePersonalBook(reviewEntry);
+    if (activeEntry.id === id) activeEntry = reviewEntry;
+    status.textContent = 'Review saved.';
+  } catch (error) {
+    status.textContent = error?.message || 'Chapter couldn’t save your review. Try again.';
+  } finally {
+    savingReview = false;
+    updateReviewControls();
+  }
 }
 
 async function searchForBooks(event) {
@@ -1540,8 +1775,11 @@ async function saveLibraryBook(event) {
   try {
     if (url) {
       bookEditorStatus.textContent = 'Checking your audiobook…';
-      changes.book.duration = Math.ceil(await checkAudio(url, false));
-      changes.book.chapters = [{ at: 0, name: 'Full audiobook' }];
+      const [measured, metadata] = await Promise.all([checkAudio(url, false), readFileMetadata(file)]);
+      record.metadata = metadata;
+      changes.book.duration = Math.ceil(measured);
+      const chapters = audioMetadata.guide(metadata, measured);
+      changes.book.chapters = chapters.length ? chapters : [{ at: 0, name: 'Full audiobook' }];
     }
     bookEditorStatus.textContent = 'Saving to your library…';
     let entry;
@@ -1550,7 +1788,7 @@ async function saveLibraryBook(event) {
       replacePersonalBook(entry);
       if (activeEntry.id === entry.id && canOpenPlayer(entry)) {
         activeEntry = entry;
-        book = entry.book;
+        book = { ...book, title: entry.book.title, author: entry.book.author };
         saveProgress();
         renderBook();
         updateMediaMetadata();
@@ -1603,6 +1841,10 @@ async function removeFromShelf(entry, fromEditor = false) {
     }
     try {
       localStorage.removeItem(progressKey(id));
+      if (lastListenedId === id) {
+        lastListenedId = null;
+        localStorage.removeItem(bookSelectionKey(listenedBookKey));
+      }
     } catch {
       // The book and its media have already been removed from the library.
     }
@@ -1675,8 +1917,40 @@ for (const button of phoneNavButtons) {
 }
 
 byId('returnToLibrary').addEventListener('click', () => showPhoneView('library'));
-byId('continueBook').addEventListener('click', () => void openFromShelf(activeEntry));
+byId('continueBook').addEventListener('click', (event) => {
+  const { bookId } = event.currentTarget.dataset;
+  const entry = [originalEntry, ...addedBooks, ...presetBooks, ...hostedBooks].find(({ id }) => id === bookId);
+  if (entry) void openFromShelf(entry);
+});
 byId('addBook').addEventListener('click', (event) => openBookEditor(null, event.currentTarget));
+reviewForm.addEventListener('submit', saveBookReview);
+reviewForm.addEventListener('input', () => {
+  byId('bookReviewStatus').textContent = '';
+  updateReviewControls();
+});
+byId('clearBookRating').addEventListener('click', () => {
+  for (const radio of ratingControls) radio.checked = false;
+  byId('bookReviewStatus').textContent = '';
+  ratingControls[0].focus();
+  updateReviewControls();
+});
+byId('closeBookReview').addEventListener('click', () => reviewDialog.close());
+byId('editReviewedBook').addEventListener('click', () => {
+  const entry = reviewEntry;
+  const trigger = reviewTrigger;
+  reviewDialog.close();
+  if (entry) openBookEditor(entry, trigger);
+});
+reviewDialog.addEventListener('cancel', (event) => { if (savingReview) event.preventDefault(); });
+reviewDialog.addEventListener('close', () => {
+  if (reviewDialog.open) return;
+  reviewCoverLookup?.abort();
+  reviewCoverLookup = null;
+  displayCover(byId('reviewBookCover'), '');
+  if (!bookDialog.open) reviewTrigger?.focus();
+  reviewEntry = null;
+  reviewTrigger = null;
+});
 byId('editLibraryBook').addEventListener('click', (event) => openBookEditor(activeEntry, event.currentTarget));
 bookSearchForm.addEventListener('submit', (event) => void searchForBooks(event));
 byId('enterBookManually').addEventListener('click', () => showBookDetails(bookSearchValues()));
@@ -1685,6 +1959,17 @@ byId('retryBookDetails').addEventListener('click', () => {
   if (incompleteMatch) void fetchBookDetails(incompleteMatch);
 });
 bookType.addEventListener('change', renderEditorAudio);
+byId('newBookAudio').addEventListener('change', async (event) => {
+  const input = event.currentTarget;
+  const [file] = input.files;
+  if (!file) return;
+  const metadata = await readFileMetadata(file);
+  if (!metadata || !bookDialog.open || input.files[0] !== file || byId('newBookAudioField').hidden) return;
+  for (const [field, value] of [['newBookTitle', metadata.title], ['newBookAuthor', metadata.author]]) {
+    const control = byId(field);
+    if (!control.value.trim() && value) control.value = value;
+  }
+});
 bookEditor.addEventListener('submit', (event) => void saveLibraryBook(event));
 byId('cancelAddBook').addEventListener('click', () => bookDialog.close());
 bookDialog.addEventListener('cancel', (event) => {
@@ -1717,16 +2002,32 @@ byId('importTop').addEventListener('click', () => {
   fileInput.click();
 });
 
-byId('play').addEventListener('click', () => {
+function togglePlayback() {
   if (!source && activeEntry.streamUrl) void restoreAudio();
   else if (!source && !removingAudio) fileInput.click();
   else if (!source) return;
   else if (!source.ready) setStatus('The audio is still opening.');
   else if (audio.paused) void playAudio();
   else audio.pause();
-});
+}
 
-scrubber.addEventListener('input', () => seek(scrubber.value));
+byId('play').addEventListener('click', togglePlayback);
+byId('miniPlay').addEventListener('click', togglePlayback);
+byId('miniListen').addEventListener('click', () => showPhoneView('listen'));
+
+scrubber.addEventListener('input', () => {
+  previewPosition = Math.min(Number(scrubber.value), duration());
+  renderScrubber(previewPosition, duration());
+});
+scrubber.addEventListener('change', () => {
+  const value = scrubber.value;
+  previewPosition = null;
+  seek(value);
+});
+scrubber.addEventListener('pointercancel', () => {
+  previewPosition = null;
+  updateProgress();
+});
 byId('prev').addEventListener('click', previousChapter);
 byId('next').addEventListener('click', nextChapter);
 byId('back').addEventListener('click', () => seek(position - 15));
@@ -1761,11 +2062,20 @@ byId('bookmarkRemove').addEventListener('click', () => {
 });
 
 byId('saveBook').addEventListener('click', saveBookDetails);
+byId('useEmbeddedChapters').addEventListener('click', () => {
+  if (!source?.ready || !source.chapters?.length) return;
+  byId('editDuration').value = formatTime(Math.ceil(duration()));
+  const field = byId('editChapters');
+  field.value = formatChapterGuide(source.chapters);
+  byId('formMessage').textContent = 'Embedded chapters loaded. Save book details to apply them.';
+  field.focus();
+});
 byId('resetBook').addEventListener('click', () => {
   if (!window.confirm('Restore Common Goal, its chapter guide and its starting position?')) return;
   if (!sameBook(book, preset)) bookmark = null;
   if (timer?.chapter !== undefined) clearTimer('Chapter sleep timer canceled.');
   book = preset;
+  audioGuide = null;
   seek(presetPosition);
   renderBook();
   byId('formMessage').textContent = 'Common Goal details restored.';
@@ -1773,6 +2083,9 @@ byId('resetBook').addEventListener('click', () => {
 byId('clearAudio').addEventListener('click', removeAudio);
 
 audio.addEventListener('loadedmetadata', onAudioReady);
+audio.addEventListener('playing', () => {
+  if (source?.ready) rememberListening(activeEntry.id);
+});
 audio.addEventListener('error', handleAudioError);
 audio.addEventListener('timeupdate', () => updateFromAudio());
 audio.addEventListener('seeking', () => {
